@@ -8,6 +8,10 @@
       "source": "/(.*)",
       "headers": [
         {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
           "key": "Strict-Transport-Security",
           "value": "max-age=63072000; includeSubDomains; preload"
         },
@@ -36,6 +40,23 @@
     },
     {
       "source": "/version.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
+      "source": "/ota-manifest.json",
       "headers": [
         {
           "key": "Content-Type",
@@ -97,7 +118,7 @@
       "destination": "https://omnidoc-studio-jet.vercel.app/health"
     },
     {
-      "source": "/((?!api/|health$|\\.well-known/|manifest\\.webmanifest$|sw\\.js$|version\\.json$).*)",
+      "source": "/((?!api/|health$|\\.well-known/|manifest\\.webmanifest$|sw\\.js$|version\\.json$|ota-manifest\\.json$).*)",
       "destination": "/index.html"
     }
   ]

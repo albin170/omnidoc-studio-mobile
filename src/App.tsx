@@ -26,6 +26,7 @@ import { apiClient } from './services/apiClient';
 import {
   applyDirectAppUpdate,
   checkForAppUpdate,
+  confirmNativeBundleHealthy,
   DirectUpdateInfo,
   getCurrentAppBuild,
 } from './services/appUpdateService';
@@ -54,6 +55,15 @@ const SUBVIEW_TITLES: Record<Exclude<MobileSubView, 'none'>, string> = {
   ai_assistant: 'AI Assistant',
 };
 
+const ACTIVE_STUDIO_VIEWS = new Set<MobileSubView>([
+  'pdf_studio',
+  'conversion_studio',
+  'word_studio',
+  'slides_studio',
+  'sheets_studio',
+  'ocr_studio',
+]);
+
 const MobileShell: React.FC = () => {
   const { user, isAdmin, isBooting, isAuthenticated, isOnline, logout, pendingDeepLink, clearPendingDeepLink } =
     useAuth();
@@ -64,6 +74,9 @@ const MobileShell: React.FC = () => {
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
   const [updateInfo, setUpdateInfo] = useState<DirectUpdateInfo | null>(null);
   const [dismissedUpdateId, setDismissedUpdateId] = useState<string | null>(null);
+  const applyingUpdateRef = useRef(false);
+  const subViewRef = useRef<MobileSubView>(subView);
+  subViewRef.current = subView;
 
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [convertFile, setConvertFile] = useState<File | null>(null);
@@ -88,18 +101,10 @@ const MobileShell: React.FC = () => {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const refreshUpdateStatus = useCallback(async (): Promise<DirectUpdateInfo | null> => {
-    try {
-      const info = await checkForAppUpdate();
-      setUpdateInfo(info);
-      return info;
-    } catch {
-      return null;
-    }
-  }, []);
-
   const handleApplyDirectUpdate = useCallback(
     async (info: DirectUpdateInfo) => {
+      if (applyingUpdateRef.current) return;
+      applyingUpdateRef.current = true;
       try {
         await applyDirectAppUpdate(info);
         if (info.deliveryMode === 'signed_apk_install') {
@@ -107,15 +112,33 @@ const MobileShell: React.FC = () => {
         }
       } catch (err: any) {
         showToast('error', err?.message || 'Failed to apply direct update');
+      } finally {
+        applyingUpdateRef.current = false;
       }
     },
     [showToast]
   );
 
+  const refreshUpdateStatus = useCallback(async (): Promise<DirectUpdateInfo | null> => {
+    try {
+      const info = await checkForAppUpdate();
+      setUpdateInfo(info);
+      const isBundleOrPwa =
+        info.deliveryMode === 'capacitor_ota_bundle' || info.deliveryMode === 'live_pwa_reload';
+      if (info.updateAvailable && isBundleOrPwa && !ACTIVE_STUDIO_VIEWS.has(subViewRef.current)) {
+        void handleApplyDirectUpdate(info);
+      }
+      return info;
+    } catch {
+      return null;
+    }
+  }, [handleApplyDirectUpdate]);
+
   useEffect(() => {
     if (isNativePlatform()) {
       StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
       SplashScreen.hide().catch(() => {});
+      void confirmNativeBundleHealthy();
     }
     return registerAppLifecycle({
       onResume: () => {

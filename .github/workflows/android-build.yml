@@ -82,18 +82,21 @@ jobs:
   android-emulator-instrumented:
     name: Android Emulator Instrumented Tests (API 34 x86_64 KVM)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: android-compile-and-unit-test
     steps:
       - name: Checkout mobile repository
         uses: actions/checkout@v4
 
-      - name: Enable KVM permissions on Ubuntu runner
+      - name: Enable KVM permissions and install emulator libraries on Ubuntu runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sudo chmod 666 /dev/kvm
           ls -la /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -125,10 +128,10 @@ jobs:
         run: |
           export QT_QPA_PLATFORM=offscreen
           export PATH="${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${PATH}"
+          adb start-server
           nohup "${ANDROID_HOME}/emulator/emulator" -avd omnidoc_api34 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 4096 > "${RUNNER_TEMP}/emulator.log" 2>&1 &
           EMULATOR_PID=$!
 
-          adb wait-for-device
           BOOTED=0
           for i in $(seq 1 150); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then

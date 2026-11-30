@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
@@ -7,8 +8,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 function readBuildMetadata() {
-  let appVersion = '2.3.1';
-  let appVersionCode = 5;
+  let appVersion = '2.3.2';
+  let appVersionCode = 6;
   try {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
     if (typeof pkg.version === 'string' && pkg.version.trim()) {
@@ -46,6 +47,22 @@ function readBuildMetadata() {
 
 const buildMetadata = readBuildMetadata();
 
+function collectFilesRecursively(baseDir: string, currentDir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const abs = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === '.well-known') continue;
+      results.push(...collectFilesRecursively(baseDir, abs));
+    } else if (entry.isFile()) {
+      const rel = path.relative(baseDir, abs).split(path.sep).join('/');
+      if (rel === 'ota-manifest.json') continue;
+      results.push(rel);
+    }
+  }
+  return results;
+}
+
 function versionManifestPlugin(): Plugin {
   return {
     name: 'omnidoc-version-manifest',
@@ -66,6 +83,32 @@ function versionManifestPlugin(): Plugin {
             2
           ) + '\n',
       });
+    },
+    writeBundle(options) {
+      const outDir = options.dir ? path.resolve(options.dir) : path.resolve(__dirname, 'dist');
+      if (!fs.existsSync(outDir)) return;
+      const files = collectFilesRecursively(outDir, outDir)
+        .sort()
+        .map((relPath) => {
+          const buf = fs.readFileSync(path.join(outDir, relPath));
+          return {
+            path: relPath,
+            sha256: createHash('sha256').update(buf).digest('hex').toLowerCase(),
+            sizeBytes: buf.byteLength,
+          };
+        });
+      const otaManifest = {
+        appId: 'studio.omnidoc.mobile',
+        version: buildMetadata.appVersion,
+        versionCode: buildMetadata.appVersionCode,
+        commitSha: buildMetadata.commitSha,
+        builtAt: new Date().toISOString(),
+        files,
+      };
+      fs.writeFileSync(
+        path.join(outDir, 'ota-manifest.json'),
+        JSON.stringify(otaManifest, null, 2) + '\n'
+      );
     },
   };
 }

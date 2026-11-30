@@ -54,7 +54,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/') ||
     url.pathname === '/health' ||
     url.pathname === '/sw.js' ||
-    url.pathname === '/version.json'
+    url.pathname === '/version.json' ||
+    url.pathname === '/ota-manifest.json'
   ) {
     return;
   }
