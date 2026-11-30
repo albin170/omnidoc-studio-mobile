@@ -2,13 +2,16 @@ name: iOS Capacitor Build & Conditional Signed IPA Release
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v*'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   ios-build-and-conditional-release:
-    name: iOS Simulator Check & Conditional Signed Archive
+    name: iOS Simulator Build & Conditional Signed IPA
     runs-on: macos-14
     steps:
       - name: Checkout repository
@@ -30,6 +33,22 @@ jobs:
           npm run build
           npx cap sync ios
 
+      - name: Verify iOS bundle identifier and version metadata
+        run: |
+          BUNDLE_ID=$(grep -m1 "PRODUCT_BUNDLE_IDENTIFIER" ios/App/App.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);/\1/' | tr -d '[:space:]')
+          MARKETING_VER=$(grep -m1 "MARKETING_VERSION" ios/App/App.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);/\1/' | tr -d '[:space:]')
+          BUILD_NUM=$(grep -m1 "CURRENT_PROJECT_VERSION" ios/App/App.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);/\1/' | tr -d '[:space:]')
+          PKG_VER=$(node -p "require('./package.json').version")
+          echo "iOS Bundle ID: $BUNDLE_ID | Marketing Version: $MARKETING_VER | Build: $BUILD_NUM | package.json: $PKG_VER"
+          if [ "$BUNDLE_ID" != "studio.omnidoc.mobile" ]; then
+            echo "::error::Expected PRODUCT_BUNDLE_IDENTIFIER=studio.omnidoc.mobile, got '$BUNDLE_ID'"
+            exit 1
+          fi
+          if [ "$MARKETING_VER" != "$PKG_VER" ]; then
+            echo "::error::Version mismatch between package.json ($PKG_VER) and MARKETING_VERSION ($MARKETING_VER)"
+            exit 1
+          fi
+
       - name: Verify iOS Simulator compilation (unsigned check)
         run: |
           if [ -f ios/App/Podfile ]; then
@@ -42,6 +61,7 @@ jobs:
           xcodebuild $SCHEME_FLAG \
             -scheme App \
             -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             build
@@ -55,24 +75,36 @@ jobs:
           EXPORT_METHOD: ${{ secrets.APPLE_EXPORT_METHOD }}
         run: |
           if [ -z "${CERT_B64:-}" ] || [ -z "${PROFILE_B64:-}" ] || [ -z "${TEAM_ID:-}" ]; then
-            echo "iOS simulator build passed. Signed IPA archive skipped because Apple Developer signing secrets are not configured." >> "$GITHUB_STEP_SUMMARY"
+            echo "IPA_GENERATED=false" >> "$GITHUB_ENV"
+            {
+              echo "### iOS Distribution Status"
+              echo "- iOS Simulator build (`Debug`, `generic/platform=iOS Simulator`): **PASSED**"
+              echo "- Signed `.ipa` archive: **SKIPPED** (Apple Developer signing secrets `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_PROVISIONING_PROFILE_BASE64`, and `APPLE_TEAM_ID` are not configured)."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           METHOD="${EXPORT_METHOD:-app-store-connect}"
           KEYCHAIN_PATH="${RUNNER_TEMP}/app-signing.keychain-db"
           KEYCHAIN_PW="$(openssl rand -hex 16)"
+          echo "KEYCHAIN_PATH=${KEYCHAIN_PATH}" >> "$GITHUB_ENV"
+
           security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
 
-          echo "$CERT_B64" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
+          printf '%s' "$CERT_B64" | tr -d '\r\n ' | base64 --decode > "${RUNNER_TEMP}/cert.p12"
           security import "${RUNNER_TEMP}/cert.p12" -P "$CERT_PW" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          PROFILE_PATH="$HOME/Library/MobileDevice/Provisioning Profiles/omnidoc.mobileprovision"
-          echo "$PROFILE_B64" | base64 --decode > "$PROFILE_PATH"
+          RAW_PROFILE="${RUNNER_TEMP}/raw.mobileprovision"
+          printf '%s' "$PROFILE_B64" | tr -d '\r\n ' | base64 --decode > "$RAW_PROFILE"
+          PROFILE_UUID=$(security cms -D -i "$RAW_PROFILE" | plutil -extract UUID raw -)
+          PROFILE_PATH="$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          cp "$RAW_PROFILE" "$PROFILE_PATH"
+          echo "INSTALLED_PROFILE_PATH=${PROFILE_PATH}" >> "$GITHUB_ENV"
 
           SCHEME_FLAG="-project ios/App/App.xcodeproj"
           if [ -d ios/App/App.xcworkspace ]; then
@@ -82,6 +114,7 @@ jobs:
           xcodebuild $SCHEME_FLAG \
             -scheme App \
             -configuration Release \
+            -destination 'generic/platform=iOS' \
             -archivePath "${RUNNER_TEMP}/OmniDocStudio.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             archive
@@ -106,10 +139,53 @@ jobs:
             -exportPath "${RUNNER_TEMP}/ipa-out" \
             -exportOptionsPlist "${RUNNER_TEMP}/ExportOptions.plist"
 
+          IPA_FILE=$(find "${RUNNER_TEMP}/ipa-out" -name "*.ipa" | head -n1)
+          if [ -z "$IPA_FILE" ]; then
+            echo "::error::xcodebuild -exportArchive completed without producing an .ipa file"
+            exit 1
+          fi
+          echo "IPA_PATH=${IPA_FILE}" >> "$GITHUB_ENV"
+          echo "IPA_GENERATED=true" >> "$GITHUB_ENV"
           ls -lh "${RUNNER_TEMP}/ipa-out"
 
-      - name: Cleanup temporary Apple signing artifacts
+      - name: Upload signed IPA artifact
+        if: env.IPA_GENERATED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnidoc-ios-signed-ipa
+          path: ${{ runner.temp }}/ipa-out/*.ipa
+
+      - name: Optional TestFlight upload via App Store Connect API
+        if: env.IPA_GENERATED == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.APPSTORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.APPSTORE_CONNECT_API_KEY_BASE64 }}
+          IPA_PATH: ${{ env.IPA_PATH }}
+        run: |
+          if [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ] || [ -z "${ASC_KEY_B64:-}" ]; then
+            echo "Signed IPA built; TestFlight upload skipped because App Store Connect API secrets are not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          echo "ASC_KEY_PATH=${KEY_PATH}" >> "$GITHUB_ENV"
+          printf '%s' "$ASC_KEY_B64" | tr -d '\r\n ' | base64 --decode > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          xcrun altool --upload-app --type ios -f "$IPA_PATH" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          echo "- TestFlight Upload: **UPLOADED**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup temporary Apple signing credentials & keychain
         if: always()
         run: |
-          rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/ExportOptions.plist"
-          rm -rf "${RUNNER_TEMP}/app-signing.keychain-db" "${RUNNER_TEMP}/OmniDocStudio.xcarchive"
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "${KEYCHAIN_PATH}" ]; then
+            security delete-keychain "${KEYCHAIN_PATH}" || true
+          fi
+          if [ -n "${INSTALLED_PROFILE_PATH:-}" ]; then
+            rm -f "${INSTALLED_PROFILE_PATH}"
+          fi
+          if [ -n "${ASC_KEY_PATH:-}" ]; then
+            rm -f "${ASC_KEY_PATH}"
+          fi
+          rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/raw.mobileprovision" "${RUNNER_TEMP}/ExportOptions.plist"
+          rm -rf "${RUNNER_TEMP}/OmniDocStudio.xcarchive" "${RUNNER_TEMP}/ipa-out"

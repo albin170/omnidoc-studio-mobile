@@ -8,7 +8,7 @@ on:
 
 jobs:
   android-compile-and-unit-test:
-    name: Gradle JVM Unit Tests & Debug/Release Compilation
+    name: Quality Gates, Gradle Unit Tests, Debug/Release & Signing Check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout mobile repository
@@ -30,17 +30,46 @@ jobs:
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
-      - name: Build web bundle and sync Capacitor
+      - name: Run quality gates and Capacitor Android sync
         run: |
           npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+          npm audit --omit=dev
           npm run build
           npx cap sync android
 
-      - name: Run Android JUnit unit tests and build APKs
+      - name: Run Android JUnit unit tests and build debug/androidTest APKs
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+
+      - name: Build and verify signed R8 release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.OMNIDOC_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.OMNIDOC_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OMNIDOC_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.OMNIDOC_KEY_PASSWORD }}
+        run: |
+          if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${KEYSTORE_PW:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PW:-}" ]; then
+            echo "Release signing verification skipped cleanly on PR/fork without keystore secrets." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "${RUNNER_TEMP}/ci-release.jks"
+          chmod 600 "${RUNNER_TEMP}/ci-release.jks"
+          (
+            cd android
+            OMNIDOC_KEYSTORE_FILE="${RUNNER_TEMP}/ci-release.jks" \
+            OMNIDOC_KEYSTORE_PASSWORD="$KEYSTORE_PW" \
+            OMNIDOC_KEY_ALIAS="$KEY_ALIAS" \
+            OMNIDOC_KEY_PASSWORD="$KEY_PW" \
+            ./gradlew --no-daemon assembleRelease
+          )
+          APKSIGNER_BIN=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+          "$APKSIGNER_BIN" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
+          rm -f "${RUNNER_TEMP}/ci-release.jks"
 
       - name: Upload debug APK artifacts
         uses: actions/upload-artifact@v4
@@ -51,12 +80,18 @@ jobs:
             android/app/build/outputs/apk/androidTest/debug/*.apk
 
   android-emulator-instrumented:
-    name: Android Emulator Instrumented Tests (API 34)
-    runs-on: macos-14
+    name: Android Emulator Instrumented Tests (API 34 x86_64 KVM)
+    runs-on: ubuntu-latest
     needs: android-compile-and-unit-test
     steps:
       - name: Checkout mobile repository
         uses: actions/checkout@v4
+
+      - name: Enable KVM permissions on Ubuntu runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -80,8 +115,11 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          arch: arm64-v8a
+          target: default
+          arch: x86_64
           profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             cd android
             chmod +x gradlew

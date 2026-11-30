@@ -129,7 +129,11 @@ jobs:
           "$APKSIGNER_BIN" verify --verbose --print-certs "$APK_OUT" | tee "${OUT_DIR}/apksigner-verify.txt"
           jarsigner -verify "$AAB_OUT"
 
-          export CERT_SHA256=$(grep -E "Signer #1 certificate SHA-256 digest:" "${OUT_DIR}/apksigner-verify.txt" | awk -F': ' '{print $2}' | tr -d '[:space:]')
+          export CERT_SHA256=$(grep -i "certificate SHA-256 digest" "${OUT_DIR}/apksigner-verify.txt" | head -n1 | sed -E 's/.*:[[:space:]]*([0-9a-fA-F:]+).*/\1/' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [[ ! "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Failed to extract 64-char signingCertificateSha256 from apksigner output (got: '$CERT_SHA256')"
+            exit 1
+          fi
           export APK_SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
           export AAB_SHA256=$(sha256sum "$AAB_OUT" | awk '{print $1}')
           export APK_SIZE=$(stat -c%s "$APK_OUT")
@@ -141,6 +145,11 @@ jobs:
 
           node -e '
             const fs = require("fs");
+            const varsGradle = fs.readFileSync("android/variables.gradle", "utf8");
+            const minSdk = Number((varsGradle.match(/minSdkVersion\s*=\s*(\d+)/) || [])[1] || 0) || null;
+            const targetSdk = Number((varsGradle.match(/targetSdkVersion\s*=\s*(\d+)/) || [])[1] || 0) || null;
+            const sdkNames = { 21: "Android 5.0+", 23: "Android 6.0+", 24: "Android 7.0+", 26: "Android 8.0+", 28: "Android 9.0+", 29: "Android 10+", 30: "Android 11+" };
+            const minAndroidVersion = minSdk ? `${sdkNames[minSdk] || "Android"} (API ${minSdk})` : null;
             const manifest = {
               appId: "studio.omnidoc.mobile",
               platform: "android",
@@ -149,8 +158,9 @@ jobs:
               version: process.env.VERSION,
               versionCode: Number(process.env.VERSION_CODE),
               releaseDate: process.env.RELEASE_DATE,
-              minAndroidVersion: "Android 6.0+ (API 23)",
-              targetSdkVersion: 35,
+              minSdkVersion: minSdk,
+              minAndroidVersion,
+              targetSdkVersion: targetSdk,
               signingCertificateSha256: process.env.CERT_SHA256,
               apk: {
                 filename: `omnidoc-studio-${process.env.TAG}.apk`,
