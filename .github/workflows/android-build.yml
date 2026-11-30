@@ -92,6 +92,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
+          ls -la /dev/kvm
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -111,16 +113,61 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Run Android instrumented tests on API 34 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: default
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            cd android
-            chmod +x gradlew
-            ./gradlew --no-daemon connectedDebugAndroidTest
+      - name: Provision Android SDK 34 image and create KVM AVD
+        run: |
+          mkdir -p "$HOME/.android/avd"
+          touch "$HOME/.android/repositories.cfg"
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+          echo "no" | "${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager" --verbose create avd --force --name "omnidoc_api34" --package "system-images;android-34;google_apis;x86_64" --tag "google_apis" --abi "x86_64"
+
+      - name: Boot headless KVM emulator and run instrumented Android tests
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          export PATH="${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${PATH}"
+          nohup "${ANDROID_HOME}/emulator/emulator" -avd omnidoc_api34 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 4096 > "${RUNNER_TEMP}/emulator.log" 2>&1 &
+          EMULATOR_PID=$!
+
+          adb wait-for-device
+          BOOTED=0
+          for i in $(seq 1 150); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              LOG_TAIL=$(tail -n 30 "${RUNNER_TEMP}/emulator.log" | tr '\n' ' ')
+              echo "::error title=EmulatorBoot::Emulator process exited prematurely: ${LOG_TAIL}"
+              cat "${RUNNER_TEMP}/emulator.log"
+              exit 1
+            fi
+            STATUS=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ "$STATUS" = "1" ]; then
+              BOOTED=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$BOOTED" != "1" ]; then
+            LOG_TAIL=$(tail -n 30 "${RUNNER_TEMP}/emulator.log" | tr '\n' ' ')
+            echo "::error title=EmulatorBoot::Timed out waiting for sys.boot_completed=1 after 300s: ${LOG_TAIL}"
+            cat "${RUNNER_TEMP}/emulator.log"
+            exit 1
+          fi
+
+          adb shell settings put global window_animation_scale 0.0
+          adb shell settings put global transition_animation_scale 0.0
+          adb shell settings put global animator_duration_scale 0.0
+          adb shell input keyevent 82 || true
+
+          cd android
+          chmod +x gradlew
+          if ! ./gradlew --no-daemon connectedDebugAndroidTest > "${RUNNER_TEMP}/gradle-androidtest.log" 2>&1; then
+            GRADLE_TAIL=$(tail -n 40 "${RUNNER_TEMP}/gradle-androidtest.log" | tr '\n' ' ')
+            echo "::error title=ConnectedAndroidTestFailed::${GRADLE_TAIL}"
+            cat "${RUNNER_TEMP}/gradle-androidtest.log"
+            exit 1
+          fi
+          cat "${RUNNER_TEMP}/gradle-androidtest.log"
+
+      - name: Stop Android emulator
+        if: always()
+        run: |
+          "${ANDROID_HOME}/platform-tools/adb" emu kill || true
