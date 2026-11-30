@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { OmniDocLogo } from './OmniDocLogo';
+import { DirectUpdateInfo } from '../services/appUpdateService';
 import { applyThemeMode, getStoredThemeMode, setStoredThemeMode, ThemeMode } from '../theme/designTokens';
 import { MobileSubView, MobileTab } from '../types';
 
@@ -37,6 +38,9 @@ export interface MobileLayoutProps {
   isOnline: boolean;
   unreadNotifications: number;
   toast: { type: 'info' | 'success' | 'error'; message: string } | null;
+  updateBanner?: DirectUpdateInfo | null;
+  onApplyUpdate?: () => void;
+  onDismissUpdate?: () => void;
   drawerOpen?: boolean;
   onDrawerOpenChange?: (open: boolean) => void;
   userSummary?: {
@@ -75,6 +79,9 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   isOnline,
   unreadNotifications,
   toast,
+  updateBanner,
+  onApplyUpdate,
+  onDismissUpdate,
   drawerOpen,
   onDrawerOpenChange,
   userSummary,
@@ -373,6 +380,47 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
               )}
             </div>
           </aside>
+        </div>
+      )}
+
+      {/* Direct In-App Update Banner */}
+      {updateBanner?.updateAvailable && (
+        <div
+          role="region"
+          aria-label="App update available"
+          className="mx-4 mt-2.5 px-3.5 py-2.5 rounded-xl glass-liquid border border-sky-400/40 flex items-center justify-between gap-2 shrink-0"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-sky-300 truncate">
+              Update Available · v{updateBanner.latestVersion}
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)] truncate">
+              {updateBanner.deliveryMode === 'signed_apk_install'
+                ? 'Signed Android APK update ready to install'
+                : 'New cloud build pushed — tap to apply directly'}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {onApplyUpdate && (
+              <button
+                type="button"
+                onClick={onApplyUpdate}
+                className="min-h-[36px] px-3 rounded-lg glass-btn-primary text-[11px] font-bold whitespace-nowrap"
+              >
+                Update Now
+              </button>
+            )}
+            {onDismissUpdate && (
+              <button
+                type="button"
+                onClick={onDismissUpdate}
+                aria-label="Dismiss update banner"
+                className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 

@@ -1,18 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Copy, Key, Lock, LogOut, Palette, Server, Shield, Trash2 } from 'lucide-react';
+import { Bell, Copy, Key, Lock, LogOut, Palette, RefreshCw, Server, Shield, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DEFAULT_URLS, envManager } from '../config/env';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
+import {
+  applyDirectAppUpdate,
+  checkForAppUpdate,
+  DirectUpdateInfo,
+  getCurrentAppBuild,
+} from '../services/appUpdateService';
 import { offlineStore } from '../services/offlineStore';
 import { secureStorage, SecureVaultSecurityInfo } from '../services/secureStorage';
 import { getStoredThemeMode, setStoredThemeMode, ThemeMode } from '../theme/designTokens';
 import { AppEnvironment, NotificationPreferences } from '../types';
 
-export const SettingsScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'error', message: string) => void }> = ({
-  onToast,
-}) => {
+export const SettingsScreen: React.FC<{
+  updateInfo?: DirectUpdateInfo | null;
+  onCheckForUpdate?: () => Promise<DirectUpdateInfo | null>;
+  onApplyUpdate?: (info: DirectUpdateInfo) => Promise<void>;
+  onToast: (type: 'info' | 'success' | 'error', message: string) => void;
+}> = ({ updateInfo, onCheckForUpdate, onApplyUpdate, onToast }) => {
   const { user, isOnline, logout, updateLocalUser } = useAuth();
+  const [localUpdateInfo, setLocalUpdateInfo] = useState<DirectUpdateInfo | null>(updateInfo || null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [env, setEnv] = useState<AppEnvironment>(envManager.getEnvironment());
   const [apiUrl, setApiUrl] = useState(envManager.getApiBaseUrl());
   const [prefs, setPrefs] = useState<NotificationPreferences>({
@@ -118,8 +129,88 @@ export const SettingsScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'er
     }
   };
 
+  const currentBuild = getCurrentAppBuild();
+  const effectiveUpdate = updateInfo ?? localUpdateInfo;
+
+  const handleManualUpdateCheck = async () => {
+    setCheckingUpdate(true);
+    try {
+      const next = onCheckForUpdate ? await onCheckForUpdate() : await checkForAppUpdate();
+      if (next) {
+        setLocalUpdateInfo(next);
+        if (next.updateAvailable) {
+          onToast('success', `Direct update v${next.latestVersion} is ready to apply.`);
+        } else {
+          onToast('info', `App is up to date (v${next.currentVersion} · Build ${next.currentVersionCode}).`);
+        }
+      }
+    } catch (err: any) {
+      onToast('error', err?.message || 'Unable to check for updates right now.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   return (
     <div className="space-y-4 pb-6">
+      {/* App Version & Direct Push Updates */}
+      <div className="glass-card rounded-2xl p-4 space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase text-[var(--text-secondary)] flex items-center gap-1.5">
+            <RefreshCw className="w-4 h-4 text-sky-400" /> App Version &amp; Direct Updates
+          </h3>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+              effectiveUpdate?.updateAvailable
+                ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+            }`}
+          >
+            {effectiveUpdate?.updateAvailable ? `v${effectiveUpdate.latestVersion} Ready` : 'Up to Date'}
+          </span>
+        </div>
+
+        <div className="glass-crystal rounded-xl p-3 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--text-secondary)]">Installed Build</span>
+            <span className="font-mono-code font-semibold">
+              v{currentBuild.version} (Build {currentBuild.versionCode} · {currentBuild.commitSha})
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--text-secondary)]">Update Channel</span>
+            <span className="font-semibold text-sky-300">GitHub Push Direct Sync</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={checkingUpdate || !isOnline}
+            onClick={handleManualUpdateCheck}
+            className="flex-1 min-h-[44px] px-3 rounded-xl glass-pill font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+            <span>{checkingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+          </button>
+          {effectiveUpdate?.updateAvailable && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onApplyUpdate) {
+                  void onApplyUpdate(effectiveUpdate);
+                } else {
+                  void applyDirectAppUpdate(effectiveUpdate);
+                }
+              }}
+              className="flex-1 min-h-[44px] px-3 rounded-xl glass-btn-primary font-bold text-xs"
+            >
+              Update Now (v{effectiveUpdate.latestVersion})
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Appearance & Theme */}
       <div className="glass-card rounded-2xl p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase text-[var(--text-secondary)] flex items-center gap-1.5">

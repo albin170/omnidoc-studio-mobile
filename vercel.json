@@ -35,6 +35,23 @@
       ]
     },
     {
+      "source": "/version.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
       "headers": [
         {
@@ -80,7 +97,7 @@
       "destination": "https://omnidoc-studio-jet.vercel.app/health"
     },
     {
-      "source": "/((?!api/|health$|\\.well-known/|manifest\\.webmanifest$|sw\\.js$).*)",
+      "source": "/((?!api/|health$|\\.well-known/|manifest\\.webmanifest$|sw\\.js$|version\\.json$).*)",
       "destination": "/index.html"
     }
   ]

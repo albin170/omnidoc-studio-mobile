@@ -23,6 +23,12 @@ import { StudiosHubScreen } from './screens/StudiosHubScreen';
 import { WordStudioScreen } from './screens/WordStudioScreen';
 import { WorkspacesScreen } from './screens/WorkspacesScreen';
 import { apiClient } from './services/apiClient';
+import {
+  applyDirectAppUpdate,
+  checkForAppUpdate,
+  DirectUpdateInfo,
+  getCurrentAppBuild,
+} from './services/appUpdateService';
 import { captureDocumentPhoto, isNativePlatform, registerAppLifecycle } from './services/nativeBridge';
 import { CloudProjectDetail, MobileSubView, MobileTab } from './types';
 
@@ -56,6 +62,8 @@ const MobileShell: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<DirectUpdateInfo | null>(null);
+  const [dismissedUpdateId, setDismissedUpdateId] = useState<string | null>(null);
 
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [convertFile, setConvertFile] = useState<File | null>(null);
@@ -80,12 +88,39 @@ const MobileShell: React.FC = () => {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const refreshUpdateStatus = useCallback(async (): Promise<DirectUpdateInfo | null> => {
+    try {
+      const info = await checkForAppUpdate();
+      setUpdateInfo(info);
+      return info;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const handleApplyDirectUpdate = useCallback(
+    async (info: DirectUpdateInfo) => {
+      try {
+        await applyDirectAppUpdate(info);
+        if (info.deliveryMode === 'signed_apk_install') {
+          showToast('info', `Opening verified v${info.latestVersion} APK installer download.`);
+        }
+      } catch (err: any) {
+        showToast('error', err?.message || 'Failed to apply direct update');
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
     if (isNativePlatform()) {
       StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
       SplashScreen.hide().catch(() => {});
     }
     return registerAppLifecycle({
+      onResume: () => {
+        void refreshUpdateStatus();
+      },
       onBackButton: () => {
         if (drawerOpenRef.current) {
           setDrawerOpen(false);
@@ -98,7 +133,51 @@ const MobileShell: React.FC = () => {
         });
       },
     });
-  }, []);
+  }, [refreshUpdateStatus]);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    void refreshUpdateStatus();
+    const interval = setInterval(() => {
+      void refreshUpdateStatus();
+    }, 180000);
+    const onSwUpdateReady = () => {
+      void refreshUpdateStatus().then((info) => {
+        setUpdateInfo((prev) => {
+          const current = getCurrentAppBuild();
+          const base: DirectUpdateInfo = info ??
+            prev ?? {
+              currentVersion: current.version,
+              currentVersionCode: current.versionCode,
+              currentCommitSha: current.commitSha,
+              latestVersion: current.version,
+              latestVersionCode: current.versionCode,
+              latestCommitSha: null,
+              updateAvailable: true,
+              deliveryMode: 'live_pwa_reload',
+              checkedAt: new Date().toISOString(),
+              releaseUrl: 'https://github.com/albin170/omnidoc-studio-mobile/releases',
+              apkDownloadUrl: null,
+              apkSha256: null,
+              notes: 'New update ready to reload.',
+            };
+          return { ...base, updateAvailable: true };
+        });
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshUpdateStatus();
+      }
+    };
+    window.addEventListener('omnidoc:sw-update-ready', onSwUpdateReady);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('omnidoc:sw-update-ready', onSwUpdateReady);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isOnline, refreshUpdateStatus]);
 
   useEffect(() => {
     if (!isAuthenticated || !isOnline) return;
@@ -277,7 +356,16 @@ const MobileShell: React.FC = () => {
     }
     if (subView === 'history') return <HistoryScreen onToast={showToast} />;
     if (subView === 'notifications') return <NotificationsScreen onUnreadChange={setUnreadCount} onToast={showToast} />;
-    if (subView === 'settings') return <SettingsScreen onToast={showToast} />;
+    if (subView === 'settings') {
+      return (
+        <SettingsScreen
+          updateInfo={updateInfo}
+          onCheckForUpdate={refreshUpdateStatus}
+          onApplyUpdate={handleApplyDirectUpdate}
+          onToast={showToast}
+        />
+      );
+    }
     if (subView === 'admin') return <AdminScreen onToast={showToast} />;
     if (subView === 'ai_assistant') return <AiAssistantScreen onToast={showToast} />;
 
@@ -366,6 +454,14 @@ const MobileShell: React.FC = () => {
     }
   };
 
+  const updateBannerId = updateInfo
+    ? `${updateInfo.latestVersion}:${updateInfo.latestCommitSha || updateInfo.latestVersionCode || ''}`
+    : null;
+  const visibleUpdateBanner =
+    updateInfo?.updateAvailable && updateBannerId && dismissedUpdateId !== updateBannerId
+      ? updateInfo
+      : null;
+
   return (
     <MobileLayout
       activeTab={activeTab}
@@ -374,6 +470,17 @@ const MobileShell: React.FC = () => {
       isOnline={isOnline}
       unreadNotifications={unreadCount}
       toast={toast}
+      updateBanner={visibleUpdateBanner}
+      onApplyUpdate={() => {
+        if (visibleUpdateBanner) {
+          void handleApplyDirectUpdate(visibleUpdateBanner);
+        }
+      }}
+      onDismissUpdate={() => {
+        if (updateBannerId) {
+          setDismissedUpdateId(updateBannerId);
+        }
+      }}
       drawerOpen={drawerOpen}
       onDrawerOpenChange={setDrawerOpen}
       userSummary={{

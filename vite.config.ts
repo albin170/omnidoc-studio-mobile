@@ -1,10 +1,83 @@
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+function readBuildMetadata() {
+  let appVersion = '2.3.1';
+  let appVersionCode = 5;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
+    if (typeof pkg.version === 'string' && pkg.version.trim()) {
+      appVersion = pkg.version.trim();
+    }
+  } catch {
+    // keep default
+  }
+
+  try {
+    const gradle = fs.readFileSync(path.resolve(__dirname, 'android/app/build.gradle'), 'utf8');
+    const match = gradle.match(/versionCode\s+(\d+)/);
+    if (match) {
+      appVersionCode = Number(match[1]);
+    }
+  } catch {
+    // keep default
+  }
+
+  let commitSha =
+    (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').trim().slice(0, 7);
+  if (!commitSha) {
+    try {
+      commitSha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim()
+        .slice(0, 7);
+    } catch {
+      commitSha = 'dev';
+    }
+  }
+
+  return { appVersion, appVersionCode, commitSha };
+}
+
+const buildMetadata = readBuildMetadata();
+
+function versionManifestPlugin(): Plugin {
+  return {
+    name: 'omnidoc-version-manifest',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source:
+          JSON.stringify(
+            {
+              appId: 'studio.omnidoc.mobile',
+              version: buildMetadata.appVersion,
+              versionCode: buildMetadata.appVersionCode,
+              commitSha: buildMetadata.commitSha,
+              builtAt: new Date().toISOString(),
+            },
+            null,
+            2
+          ) + '\n',
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), versionManifestPlugin()],
+  define: {
+    __APP_VERSION__: JSON.stringify(buildMetadata.appVersion),
+    __APP_VERSION_CODE__: JSON.stringify(buildMetadata.appVersionCode),
+    __APP_COMMIT_SHA__: JSON.stringify(buildMetadata.commitSha),
+  },
   server: {
     port: 5174,
     host: true,
