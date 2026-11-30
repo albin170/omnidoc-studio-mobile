@@ -1024,6 +1024,28 @@ export class OmniDocMobileApiClient {
     });
   }
 
+  public async renameDocument(
+    documentId: string,
+    filename: string,
+    signal?: AbortSignal
+  ): Promise<BackendDocument> {
+    const cleanName = filename.trim();
+    if (!cleanName) {
+      throw new ApiError('Filename cannot be blank.', 422);
+    }
+    return this.runDedupedMutation(`PATCH:/documents/${documentId}:${cleanName}`, async () => {
+      const res = await this.requestJson(
+        `/documents/${encodeURIComponent(documentId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ filename: cleanName }),
+        },
+        { signal }
+      );
+      return validateDocumentShape(res, 'renameDocument');
+    });
+  }
+
   // --- Cloud Projects ---
 
   public async listProjects(signal?: AbortSignal): Promise<CloudProjectSummary[]> {

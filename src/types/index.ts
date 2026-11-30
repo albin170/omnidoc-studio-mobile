@@ -16,15 +16,15 @@ export type FileFormat =
   | 'html'
   | 'md';
 
-export type MobileTab = 'home' | 'convert' | 'pdf' | 'docs' | 'profile';
+export type MobileTab = 'dashboard' | 'documents' | 'tools' | 'workspace' | 'profile';
 export type MobileSubView =
   | 'none'
+  | 'pdf_studio'
+  | 'conversion_studio'
   | 'word_studio'
   | 'slides_studio'
   | 'sheets_studio'
   | 'ocr_studio'
-  | 'workspaces'
-  | 'studios_hub'
   | 'history'
   | 'notifications'
   | 'settings'

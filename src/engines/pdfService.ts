@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, degrees, StandardFonts } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { PDFAnnotation } from '../types';
+import { PDFAnnotation, PdfTextEdit, PdfTextItem } from '../types';
+import { scrubPageStreamsAndXObjects } from './pdfRedactionService';
 
 // Configure PDF.js legacy worker using local Vite-bundled module so PDF rendering works 100% offline inside Android WebView (< Chrome 140).
 // In Node.js/Vitest environments, leave PDF.js's built-in relative Node worker fallback ("./pdf.worker.mjs") intact.
@@ -39,6 +40,50 @@ export async function loadPdfForViewing(data: ArrayBuffer | Uint8Array) {
   const dataCopy = toSafeUint8Array(data);
   const loadingTask = pdfjsLib.getDocument({ data: dataCopy });
   return await loadingTask.promise;
+}
+
+/**
+ * Extract selectable text spans from a PDF page with both PDF-space coordinates
+ * and viewport coordinates for interactive in-place text editing.
+ */
+export async function extractPageTextItems(
+  pdfJsDoc: any,
+  pageNumber: number,
+  scale = 1.0
+): Promise<PdfTextItem[]> {
+  const page = await pdfJsDoc.getPage(pageNumber);
+  const viewport = page.getViewport({ scale });
+  const textContent = await page.getTextContent();
+  const items: PdfTextItem[] = [];
+
+  for (let i = 0; i < textContent.items.length; i++) {
+    const it = textContent.items[i] as any;
+    if (!it.str || !it.str.trim()) continue;
+
+    const tx = it.transform[4];
+    const ty = it.transform[5];
+    const fontSize = Math.max(8, Math.round(Math.sqrt(it.transform[0] ** 2 + it.transform[1] ** 2)));
+    const [vx, vy] = viewport.convertToViewportPoint(tx, ty);
+
+    const itemWidth = Math.max(12, (it.width || fontSize * 0.6 * it.str.length) * scale);
+    const itemHeight = Math.max(fontSize * scale, (it.height || fontSize) * scale);
+    const viewportY = Math.max(0, vy - itemHeight);
+
+    items.push({
+      id: `txt-${pageNumber}-${i}`,
+      str: it.str,
+      pdfX: tx,
+      pdfY: ty,
+      viewportX: vx,
+      viewportY,
+      width: itemWidth,
+      height: itemHeight,
+      fontSize,
+      fontName: it.fontName,
+    });
+  }
+
+  return items;
 }
 
 /**
@@ -307,19 +352,93 @@ async function resolveImageBytesFromDataUrl(dataUrl: string): Promise<Uint8Array
 }
 
 /**
- * Apply visual overlays (text notes, highlight boxes, signature PNG stamps,
- * watermarks, and page numbers) to a PDF. These are visual overlays only and
- * do not scrub underlying PDF text streams.
+ * Apply interactive in-place PDF text edits (with underlying content-stream
+ * scrubbing), visual annotations (notes, highlights, rectangles, underlines,
+ * strikethroughs, signatures, images), watermarks, and page numbers.
  */
-export async function applyPdfAnnotations(
+export async function applyPdfModifications(
   pdfBuffer: ArrayBuffer | Uint8Array,
   annotations: PDFAnnotation[],
-  options?: { watermarkText?: string; addPageNumbers?: boolean }
+  options?: {
+    watermarkText?: string;
+    addPageNumbers?: boolean;
+    textEdits?: PdfTextEdit[];
+  }
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(toSafeUint8Array(pdfBuffer), { ignoreEncryption: true });
   const pages = pdfDoc.getPages();
   const helveticaFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const italicFont = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+  const timesFont = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+  const timesBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const timesItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
+  const courierFont = await pdfDoc.embedFont(StandardFonts.Courier);
+  const courierBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
+  const courierOblique = await pdfDoc.embedFont(StandardFonts.CourierOblique);
+
+  const selectFont = (family?: string, weight?: string, style?: string) => {
+    if (family === 'TimesRoman') {
+      if (weight === 'bold') return timesBold;
+      if (style === 'italic') return timesItalic;
+      return timesFont;
+    }
+    if (family === 'Courier') {
+      if (weight === 'bold') return courierBold;
+      if (style === 'italic') return courierOblique;
+      return courierFont;
+    }
+    if (weight === 'bold') return boldFont;
+    if (style === 'italic') return italicFont;
+    return helveticaFont;
+  };
+
+  if (options?.textEdits && options.textEdits.length > 0) {
+    for (const edit of options.textEdits) {
+      if (edit.pageIndex < 0 || edit.pageIndex >= pages.length) continue;
+      const page = pages[edit.pageIndex];
+      const isRedact = Boolean(edit.isRedaction);
+      const isDelete = Boolean(edit.isDeleted);
+
+      // Scrub original text from underlying page content streams & Form XObjects first
+      if (edit.originalText && edit.originalText.trim().length > 0) {
+        scrubPageStreamsAndXObjects(page, [edit.originalText.trim()], pdfDoc);
+      }
+
+      page.drawRectangle({
+        x: Math.max(0, edit.pdfX - 2),
+        y: Math.max(0, edit.pdfY - 2),
+        width: Math.max(10, edit.width + 4),
+        height: Math.max(10, edit.height + 4),
+        color: isRedact ? rgb(0, 0, 0) : rgb(1, 1, 1),
+        opacity: 1.0,
+      });
+
+      if (!isDelete && !isRedact && edit.newText && edit.newText.trim().length > 0) {
+        const chosenFont = selectFont(edit.fontFamily, edit.fontWeight, edit.fontStyle);
+        const fontSize = edit.fontSize || 12;
+        let drawX = edit.pdfX;
+
+        if (edit.textAlign === 'center' || edit.textAlign === 'right') {
+          const textWidth = chosenFont.widthOfTextAtSize(edit.newText, fontSize);
+          if (edit.textAlign === 'center') {
+            drawX = edit.pdfX + Math.max(0, (edit.width - textWidth) / 2);
+          } else if (edit.textAlign === 'right') {
+            drawX = edit.pdfX + Math.max(0, edit.width - textWidth);
+          }
+        }
+
+        page.drawText(edit.newText.replace(/[^\x20-\x7E]/g, '?'), {
+          x: drawX,
+          y: edit.pdfY,
+          size: fontSize,
+          font: chosenFont,
+          color: hexToRgb(edit.fontColor || '#000000'),
+          opacity: 1.0,
+        });
+      }
+    }
+  }
 
   if (options?.watermarkText) {
     const safeWatermark = options.watermarkText.replace(/[^\x20-\x7E]/g, '?');
@@ -435,6 +554,14 @@ export async function applyPdfAnnotations(
   }
 
   return await pdfDoc.save();
+}
+
+export async function applyPdfAnnotations(
+  pdfBuffer: ArrayBuffer | Uint8Array,
+  annotations: PDFAnnotation[],
+  options?: { watermarkText?: string; addPageNumbers?: boolean; textEdits?: PdfTextEdit[] }
+): Promise<Uint8Array> {
+  return applyPdfModifications(pdfBuffer, annotations, options);
 }
 
 /**

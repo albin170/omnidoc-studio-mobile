@@ -48,6 +48,28 @@ export async function validateConversionOutput(
   }
 }
 
+/**
+ * Direct byte-level output integrity validator verifying non-empty payloads
+ * and expected magic-byte signatures or UTF-8 text content.
+ */
+export async function validateConvertedOutput(
+  bytes: Uint8Array,
+  targetFormat: FileFormat
+): Promise<{ valid: boolean; error?: string }> {
+  if (!bytes || bytes.byteLength === 0) {
+    return { valid: false, error: `Converted ${targetFormat.toUpperCase()} output is empty.` };
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: FORMAT_REGISTRY[targetFormat]?.mimeType || 'application/octet-stream' });
+  try {
+    await validateConversionOutput(blob, `output.${targetFormat}`, targetFormat);
+    return { valid: true };
+  } catch (err: any) {
+    return { valid: false, error: err?.message || 'Converted output failed validation.' };
+  }
+}
+
 export function escapeHtml(str: string): string {
   if (typeof str !== 'string') str = String(str ?? '');
   return str
