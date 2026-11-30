@@ -1,7 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { applyThemeMode, getStoredThemeMode } from './theme/designTokens';
 import './index.css';
+
+applyThemeMode(getStoredThemeMode());
 
 if (
   typeof window !== 'undefined' &&

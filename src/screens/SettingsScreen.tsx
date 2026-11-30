@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Copy, Key, LogOut, Server, Shield, Trash2 } from 'lucide-react';
+import { Bell, Copy, Key, Lock, LogOut, Palette, Server, Shield, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DEFAULT_URLS, envManager } from '../config/env';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import { offlineStore } from '../services/offlineStore';
+import { secureStorage, SecureVaultSecurityInfo } from '../services/secureStorage';
+import { getStoredThemeMode, setStoredThemeMode, ThemeMode } from '../theme/designTokens';
 import { AppEnvironment, NotificationPreferences } from '../types';
 
 export const SettingsScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'error', message: string) => void }> = ({
@@ -27,6 +29,12 @@ export const SettingsScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'er
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [revokeKeyTarget, setRevokeKeyTarget] = useState<any | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode());
+  const [vaultInfo, setVaultInfo] = useState<SecureVaultSecurityInfo | null>(null);
+
+  useEffect(() => {
+    secureStorage.getVaultSecurityInfo().then(setVaultInfo).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!isOnline) return;
@@ -112,8 +120,58 @@ export const SettingsScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'er
 
   return (
     <div className="space-y-4 pb-6">
+      {/* Appearance & Theme */}
+      <div className="glass-card rounded-2xl p-4 space-y-3">
+        <h3 className="text-xs font-semibold uppercase text-[var(--text-secondary)] flex items-center gap-1.5">
+          <Palette className="w-4 h-4 text-sky-400" /> Appearance &amp; Theme
+        </h3>
+        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Theme mode">
+          {(['dark', 'light', 'system'] as ThemeMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => {
+                setThemeMode(mode);
+                setStoredThemeMode(mode);
+                onToast('success', `Theme set to ${mode}.`);
+              }}
+              className={`min-h-[44px] py-2 rounded-xl text-xs font-semibold capitalize transition-all ${
+                themeMode === mode ? 'glass-pill-active' : 'glass-pill'
+              }`}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Secure Vault OS-Verified Attestation */}
+      {vaultInfo && (
+        <div className="glass-card rounded-2xl p-4 space-y-2 text-xs">
+          <h3 className="text-xs font-semibold uppercase text-[var(--text-secondary)] flex items-center gap-1.5">
+            <Lock className="w-4 h-4 text-emerald-400" /> Session Vault Protection
+          </h3>
+          <div className="glass-crystal rounded-xl p-3 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Backend</span>
+              <span className="font-mono-code font-semibold">{vaultInfo.storageBackend}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Hardware-Backed Keys</span>
+              <span className={vaultInfo.hardwareBacked ? 'text-emerald-400 font-semibold' : 'text-[var(--text-secondary)] font-semibold'}>
+                {vaultInfo.hardwareBacked ? 'Yes (Verified by OS)' : 'No (Software / OS Keychain)'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Security Level</span>
+              <span className="font-mono-code">{vaultInfo.securityLevel}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* API Environment */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="glass-card rounded-2xl p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase text-slate-400 flex items-center gap-1.5">
           <Server className="w-4 h-4 text-cyan-400" /> Shared Backend Environment
         </h3>

@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { MobileLayout } from './components/MobileLayout';
+import { OmniDocLogo } from './components/OmniDocLogo';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { imagesToPdf } from './engines/pdfService';
 import { AdminScreen } from './screens/AdminScreen';
@@ -26,20 +27,20 @@ import { captureDocumentPhoto, isNativePlatform, registerAppLifecycle } from './
 import { CloudProjectDetail, MobileSubView, MobileTab } from './types';
 
 const TAB_TITLES: Record<MobileTab, string> = {
-  home: 'OmniDoc Studio',
-  convert: 'Conversion Studio',
-  pdf: 'PDF Studio',
-  docs: 'Documents & Projects',
+  dashboard: 'OmniDoc Studio',
+  documents: 'Documents & Projects',
+  tools: 'Document Studios',
+  workspace: 'Team Workspaces',
   profile: 'Account & Profile',
 };
 
 const SUBVIEW_TITLES: Record<Exclude<MobileSubView, 'none'>, string> = {
+  pdf_studio: 'PDF Studio',
+  conversion_studio: 'Conversion Studio',
   word_studio: 'Word Studio',
   slides_studio: 'PowerPoint Slides',
   sheets_studio: 'Excel Sheets',
   ocr_studio: 'OCR & Image Studio',
-  workspaces: 'Team Workspaces',
-  studios_hub: 'Document Studios',
   history: 'Document History',
   notifications: 'Notifications',
   settings: 'Account Settings',
@@ -48,9 +49,11 @@ const SUBVIEW_TITLES: Record<Exclude<MobileSubView, 'none'>, string> = {
 };
 
 const MobileShell: React.FC = () => {
-  const { isBooting, isAuthenticated, isOnline, pendingDeepLink, clearPendingDeepLink } = useAuth();
-  const [activeTab, setActiveTab] = useState<MobileTab>('home');
+  const { user, isAdmin, isBooting, isAuthenticated, isOnline, logout, pendingDeepLink, clearPendingDeepLink } =
+    useAuth();
+  const [activeTab, setActiveTab] = useState<MobileTab>('dashboard');
   const [subView, setSubView] = useState<MobileSubView>('none');
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
 
@@ -63,6 +66,9 @@ const MobileShell: React.FC = () => {
   const [wordProject, setWordProject] = useState<CloudProjectDetail | null>(null);
   const [slidesProject, setSlidesProject] = useState<CloudProjectDetail | null>(null);
   const [sheetProject, setSheetProject] = useState<CloudProjectDetail | null>(null);
+
+  const drawerOpenRef = useRef(drawerOpen);
+  drawerOpenRef.current = drawerOpen;
 
   const showToast = useCallback((type: 'info' | 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -81,9 +87,13 @@ const MobileShell: React.FC = () => {
     }
     return registerAppLifecycle({
       onBackButton: () => {
+        if (drawerOpenRef.current) {
+          setDrawerOpen(false);
+          return;
+        }
         setSubView((prev) => {
           if (prev !== 'none') return 'none';
-          setActiveTab((tab) => (tab !== 'home' ? 'home' : tab));
+          setActiveTab((tab) => (tab !== 'dashboard' ? 'dashboard' : tab));
           return 'none';
         });
       },
@@ -98,7 +108,7 @@ const MobileShell: React.FC = () => {
       .catch(() => {});
   }, [isAuthenticated, isOnline]);
 
-  // Handle omnidoc:// deep links when authenticated
+  // Handle verified HTTPS App Links and omnidoc:// deep links
   useEffect(() => {
     if (!isAuthenticated || !pendingDeepLink) return;
 
@@ -125,12 +135,12 @@ const MobileShell: React.FC = () => {
             setSubView('sheets_studio');
           } else {
             setSubView('none');
-            setActiveTab('docs');
+            setActiveTab('documents');
           }
         })
         .catch(() => {
           setSubView('none');
-          setActiveTab('docs');
+          setActiveTab('documents');
         });
       clearPendingDeepLink();
       return;
@@ -140,28 +150,38 @@ const MobileShell: React.FC = () => {
       case 'home':
       case 'dashboard':
         setSubView('none');
-        setActiveTab('home');
-        break;
-      case 'convert':
-      case 'conversion_studio':
-        setSubView('none');
-        setActiveTab('convert');
-        break;
-      case 'pdf':
-      case 'pdf_studio':
-        setSubView('none');
-        setActiveTab('pdf');
+        setActiveTab('dashboard');
         break;
       case 'docs':
       case 'library':
       case 'documents':
         setSubView('none');
-        setActiveTab('docs');
+        setActiveTab('documents');
+        break;
+      case 'tools':
+      case 'studios':
+      case 'studios_hub':
+        setSubView('none');
+        setActiveTab('tools');
+        break;
+      case 'workspace':
+      case 'workspaces':
+        setSubView('none');
+        setActiveTab('workspace');
         break;
       case 'profile':
       case 'account':
         setSubView('none');
         setActiveTab('profile');
+        break;
+      case 'pdf':
+      case 'pdf_studio':
+        setSubView('pdf_studio');
+        break;
+      case 'convert':
+      case 'conversion':
+      case 'conversion_studio':
+        setSubView('conversion_studio');
         break;
       case 'word':
       case 'word_studio':
@@ -178,13 +198,6 @@ const MobileShell: React.FC = () => {
       case 'ocr':
       case 'ocr_studio':
         setSubView('ocr_studio');
-        break;
-      case 'workspaces':
-        setSubView('workspaces');
-        break;
-      case 'studios':
-      case 'studios_hub':
-        setSubView('studios_hub');
         break;
       case 'history':
         setSubView('history');
@@ -204,7 +217,7 @@ const MobileShell: React.FC = () => {
         break;
       default:
         setSubView('none');
-        setActiveTab('home');
+        setActiveTab('dashboard');
         break;
     }
 
@@ -217,8 +230,7 @@ const MobileShell: React.FC = () => {
       const pdfBytes = await imagesToPdf([{ bytes: photo.bytes, mimeType: photo.mimeType }]);
       const scannedFile = new File([pdfBytes as any], `scan_${Date.now()}.pdf`, { type: 'application/pdf' });
       setPdfFile(scannedFile);
-      setSubView('none');
-      setActiveTab('pdf');
+      setSubView('pdf_studio');
       showToast('success', 'Scan converted to PDF in PDF Studio.');
     } catch (err: any) {
       if (!String(err?.message || '').toLowerCase().includes('cancel')) {
@@ -229,9 +241,11 @@ const MobileShell: React.FC = () => {
 
   if (isBooting) {
     return (
-      <div className="h-full bg-[#0B1120] flex flex-col items-center justify-center gap-3 text-slate-300">
-        <div className="w-12 h-12 rounded-2xl bg-indigo-600 animate-pulse" />
-        <p className="text-xs font-medium tracking-wide text-slate-400">Initializing Secure Vault...</p>
+      <div className="h-full omnidoc-canvas flex flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
+        <div className="p-3 rounded-2xl glass-liquid animate-pulse">
+          <OmniDocLogo size={40} />
+        </div>
+        <p className="text-xs font-medium tracking-wide">Initializing Secure Vault...</p>
       </div>
     );
   }
@@ -243,6 +257,12 @@ const MobileShell: React.FC = () => {
   const title = subView !== 'none' ? SUBVIEW_TITLES[subView] : TAB_TITLES[activeTab];
 
   const renderContent = () => {
+    if (subView === 'pdf_studio') {
+      return <PdfStudioScreen initialFile={pdfFile} onToast={showToast} />;
+    }
+    if (subView === 'conversion_studio') {
+      return <ConversionStudioScreen initialFile={convertFile} onToast={showToast} />;
+    }
     if (subView === 'word_studio') {
       return <WordStudioScreen initialFile={wordFile} initialProject={wordProject} onToast={showToast} />;
     }
@@ -255,20 +275,6 @@ const MobileShell: React.FC = () => {
     if (subView === 'ocr_studio') {
       return <OcrImageStudioScreen onToast={showToast} />;
     }
-    if (subView === 'workspaces') {
-      return <WorkspacesScreen onToast={showToast} />;
-    }
-    if (subView === 'studios_hub') {
-      return (
-        <StudiosHubScreen
-          onNavigateTab={(t) => {
-            setSubView('none');
-            setActiveTab(t);
-          }}
-          onOpenSubView={(v) => setSubView(v)}
-        />
-      );
-    }
     if (subView === 'history') return <HistoryScreen onToast={showToast} />;
     if (subView === 'notifications') return <NotificationsScreen onUnreadChange={setUnreadCount} onToast={showToast} />;
     if (subView === 'settings') return <SettingsScreen onToast={showToast} />;
@@ -276,7 +282,7 @@ const MobileShell: React.FC = () => {
     if (subView === 'ai_assistant') return <AiAssistantScreen onToast={showToast} />;
 
     switch (activeTab) {
-      case 'home':
+      case 'dashboard':
         return (
           <DashboardScreen
             unreadCount={unreadCount}
@@ -288,22 +294,16 @@ const MobileShell: React.FC = () => {
             onQuickCameraScan={handleQuickCameraScan}
           />
         );
-      case 'convert':
-        return <ConversionStudioScreen initialFile={convertFile} onToast={showToast} />;
-      case 'pdf':
-        return <PdfStudioScreen initialFile={pdfFile} onToast={showToast} />;
-      case 'docs':
+      case 'documents':
         return (
           <LibraryScreen
             onOpenInPdfStudio={(f) => {
               setPdfFile(f);
-              setSubView('none');
-              setActiveTab('pdf');
+              setSubView('pdf_studio');
             }}
             onOpenInConversionStudio={(f) => {
               setConvertFile(f);
-              setSubView('none');
-              setActiveTab('convert');
+              setSubView('conversion_studio');
             }}
             onOpenInWordStudio={(f) => {
               setWordProject(null);
@@ -338,10 +338,27 @@ const MobileShell: React.FC = () => {
             onToast={showToast}
           />
         );
+      case 'tools':
+        return (
+          <StudiosHubScreen
+            onNavigateTab={(t) => {
+              setSubView('none');
+              setActiveTab(t);
+            }}
+            onOpenSubView={(v) => setSubView(v)}
+            onQuickCameraScan={handleQuickCameraScan}
+          />
+        );
+      case 'workspace':
+        return <WorkspacesScreen onToast={showToast} />;
       case 'profile':
         return (
           <ProfileScreen
             unreadCount={unreadCount}
+            onNavigateTab={(t) => {
+              setSubView('none');
+              setActiveTab(t);
+            }}
             onOpenSubView={(v) => setSubView(v)}
             onToast={showToast}
           />
@@ -357,10 +374,23 @@ const MobileShell: React.FC = () => {
       isOnline={isOnline}
       unreadNotifications={unreadCount}
       toast={toast}
+      drawerOpen={drawerOpen}
+      onDrawerOpenChange={setDrawerOpen}
+      userSummary={{
+        fullName: user?.fullName,
+        email: user?.email,
+        role: user?.role,
+        planTier: user?.planTier,
+      }}
+      isAdmin={isAdmin}
       onDismissToast={() => setToast(null)}
       onSelectTab={(t) => {
         setSubView('none');
         setActiveTab(t);
+      }}
+      onOpenSubView={(v) => setSubView(v)}
+      onLogout={() => {
+        void logout();
       }}
       onBack={() => setSubView('none')}
       onOpenNotifications={() => setSubView('notifications')}

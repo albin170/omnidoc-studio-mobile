@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
   Camera,
   Check,
+  CheckSquare,
   Cloud,
   Download,
   Edit3,
@@ -10,6 +12,9 @@ import {
   FileText,
   FolderKanban,
   FolderOpen,
+  Image as ImageIcon,
+  LayoutGrid,
+  List,
   MoreVertical,
   PenTool,
   Presentation,
@@ -18,6 +23,7 @@ import {
   Search,
   Share2,
   Sparkles,
+  Square,
   Trash2,
   Upload,
   X,
@@ -183,6 +189,22 @@ function renderDigitalTwinSummary(twin: any): React.ReactNode {
   );
 }
 
+type SortField = 'date_desc' | 'date_asc' | 'name_asc' | 'size_desc' | 'type_asc';
+
+function renderDocFormatBadge(fmt: string) {
+  const lower = (fmt || '').toLowerCase();
+  if (lower === 'pdf') return { icon: <FileText className="w-5 h-5 text-rose-400" />, chip: 'bg-rose-500/15 text-rose-300 border-rose-500/30' };
+  if (lower === 'docx' || lower === 'txt' || lower === 'md' || lower === 'html') {
+    return { icon: <PenTool className="w-5 h-5 text-sky-400" />, chip: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+  }
+  if (lower === 'pptx') return { icon: <Presentation className="w-5 h-5 text-amber-400" />, chip: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+  if (lower === 'xlsx' || lower === 'csv') return { icon: <FileSpreadsheet className="w-5 h-5 text-emerald-400" />, chip: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+  if (['png', 'jpg', 'jpeg', 'webp'].includes(lower)) {
+    return { icon: <ImageIcon className="w-5 h-5 text-cyan-300" />, chip: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' };
+  }
+  return { icon: <FileText className="w-5 h-5 text-blue-300" />, chip: 'bg-blue-500/15 text-blue-300 border-blue-500/30' };
+}
+
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   onOpenInPdfStudio,
   onOpenInConversionStudio,
@@ -200,6 +222,15 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [projects, setProjects] = useState<CloudProjectSummary[]>([]);
   const [search, setSearch] = useState('');
   const [formatFilter, setFormatFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<SortField>('date_desc');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
+
+  const [renamingDocId, setRenamingDocId] = useState<string | null>(null);
+  const [renameDocDraft, setRenameDocDraft] = useState('');
+
   const [loading, setLoading] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [downloadState, setDownloadState] = useState<{ filename: string; percent: number } | null>(null);
@@ -491,6 +522,102 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
     }
   };
 
+  const handleSaveDocRename = async (doc: BackendDocument) => {
+    const trimmed = renameDocDraft.trim();
+    if (!trimmed || trimmed === doc.filename) {
+      setRenamingDocId(null);
+      return;
+    }
+    setBusyAction(true);
+    try {
+      const updated = await apiClient.renameDocument(doc.id, trimmed);
+      setDocs((prev) => {
+        const next = prev.map((d) => (d.id === doc.id ? updated : d));
+        void offlineStore.cacheDocuments(next);
+        return next;
+      });
+      if (selectedDoc?.id === doc.id) {
+        setSelectedDoc(updated);
+      }
+      setRenamingDocId(null);
+      onToast('success', `Renamed to "${updated.filename}".`);
+    } catch (err: any) {
+      onToast('error', err?.message || 'Failed to rename document');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const toggleDocSelection = (docId: string) => {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    );
+  };
+
+  const handleBatchDownload = async () => {
+    const targets = docs.filter((d) => selectedDocIds.includes(d.id));
+    if (targets.length === 0) return;
+    setBusyAction(true);
+    let savedCount = 0;
+    try {
+      for (const doc of targets) {
+        const blob = await downloadWithProgress(doc);
+        await saveFileToDevice(blob, doc.filename);
+        savedCount++;
+      }
+      await hapticTap('medium');
+      onToast('success', `Saved ${savedCount} selected document${savedCount === 1 ? '' : 's'} to device.`);
+      setSelectionMode(false);
+      setSelectedDocIds([]);
+    } catch (err: any) {
+      onToast('error', err?.message || 'Batch download failed');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleBatchShare = async () => {
+    const targets = docs.filter((d) => selectedDocIds.includes(d.id));
+    if (targets.length === 0) return;
+    setBusyAction(true);
+    try {
+      for (const doc of targets) {
+        const blob = await downloadWithProgress(doc);
+        await shareDocumentFile(blob, doc.filename, doc.filename);
+      }
+      setSelectionMode(false);
+      setSelectedDocIds([]);
+    } catch (err: any) {
+      if (!String(err?.message || '').toLowerCase().includes('cancel')) {
+        onToast('error', err?.message || 'Batch share failed');
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleConfirmBatchDelete = async () => {
+    const ids = [...selectedDocIds];
+    if (ids.length === 0) return;
+    setDeleting(true);
+    try {
+      let deletedCount = 0;
+      for (const id of ids) {
+        await apiClient.deleteDocument(id);
+        deletedCount++;
+      }
+      setConfirmBatchDeleteOpen(false);
+      setSelectionMode(false);
+      setSelectedDocIds([]);
+      onToast('success', `Deleted ${deletedCount} selected document${deletedCount === 1 ? '' : 's'}.`);
+      await refresh();
+    } catch (err: any) {
+      onToast('error', err?.message || 'Batch delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleConfirmDeleteDoc = async () => {
     if (!deleteDocTarget) return;
     setDeleting(true);
@@ -522,11 +649,31 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
     }
   };
 
-  const filteredDocs = docs.filter((d) => {
-    const matchesQuery = d.filename.toLowerCase().includes(search.toLowerCase());
-    const matchesFormat = formatFilter === 'all' || d.format_type.toLowerCase() === formatFilter;
-    return matchesQuery && matchesFormat;
-  });
+  const filteredDocs = useMemo(() => {
+    const base = docs.filter((d) => {
+      const matchesQuery = d.filename.toLowerCase().includes(search.toLowerCase());
+      const matchesFormat = formatFilter === 'all' || d.format_type.toLowerCase() === formatFilter;
+      return matchesQuery && matchesFormat;
+    });
+
+    const sorted = [...base];
+    sorted.sort((a, b) => {
+      switch (sortBy) {
+        case 'date_asc':
+          return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        case 'name_asc':
+          return a.filename.localeCompare(b.filename);
+        case 'size_desc':
+          return (b.file_size || 0) - (a.file_size || 0);
+        case 'type_asc':
+          return a.format_type.localeCompare(b.format_type) || a.filename.localeCompare(b.filename);
+        case 'date_desc':
+        default:
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }
+    });
+    return sorted;
+  }, [docs, search, formatFilter, sortBy]);
 
   const filteredProjects = projects.filter((p) =>
     p.title.toLowerCase().includes(search.toLowerCase())
@@ -554,7 +701,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploadPct !== null}
-          className="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-2 active:bg-indigo-700 disabled:opacity-50"
+          className="flex-1 min-h-[44px] rounded-xl glass-btn-primary text-xs flex items-center justify-center gap-2 disabled:opacity-50"
         >
           <Upload className="w-4 h-4" />
           Upload Document
@@ -563,15 +710,15 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           type="button"
           onClick={handleCameraUpload}
           disabled={uploadPct !== null}
-          className="h-11 px-3.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-100 text-xs font-semibold flex items-center gap-1.5 active:bg-slate-800"
+          className="min-h-[44px] px-3.5 rounded-xl glass-btn-secondary text-xs flex items-center gap-1.5"
         >
-          <Camera className="w-4 h-4 text-cyan-400" />
+          <Camera className="w-4 h-4 text-sky-400" />
           Scan
         </button>
         <button
           type="button"
           onClick={refresh}
-          className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300"
+          className="min-w-[44px] min-h-[44px] rounded-xl glass-pill flex items-center justify-center"
           aria-label="Sync library"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -619,21 +766,29 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
       )}
 
       {/* Documents vs Cloud Projects Switcher */}
-      <div className="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+      <div className="grid grid-cols-2 gap-1 glass-card p-1 rounded-2xl">
         <button
           type="button"
-          onClick={() => setSection('documents')}
-          className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
-            section === 'documents' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+          onClick={() => {
+            setSection('documents');
+            setSelectionMode(false);
+            setSelectedDocIds([]);
+          }}
+          className={`min-h-[40px] py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+            section === 'documents' ? 'glass-btn-primary' : 'text-[var(--text-secondary)]'
           }`}
         >
           <Cloud className="w-3.5 h-3.5" /> Vault Files ({docs.length})
         </button>
         <button
           type="button"
-          onClick={() => setSection('projects')}
-          className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
-            section === 'projects' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+          onClick={() => {
+            setSection('projects');
+            setSelectionMode(false);
+            setSelectedDocIds([]);
+          }}
+          className={`min-h-[40px] py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+            section === 'projects' ? 'glass-btn-primary' : 'text-[var(--text-secondary)]'
           }`}
         >
           <FolderKanban className="w-3.5 h-3.5" /> Cloud Projects ({projects.length})
@@ -642,7 +797,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
 
       {/* Search */}
       <div className="relative">
-        <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
+        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3.5" />
         <label htmlFor="library-search" className="sr-only">
           Search documents and projects
         </label>
@@ -653,7 +808,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={section === 'documents' ? 'Search vault documents...' : 'Search cloud projects...'}
-          className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
+          className="w-full h-11 pl-10 pr-3.5 rounded-xl glass-input text-sm"
         />
       </div>
 
@@ -665,10 +820,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                 key={fmt}
                 type="button"
                 onClick={() => setFormatFilter(fmt)}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-medium uppercase shrink-0 border ${
-                  formatFilter === fmt
-                    ? 'bg-indigo-600/20 border-indigo-500 text-indigo-300'
-                    : 'bg-slate-900 border-slate-800 text-slate-400'
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold uppercase shrink-0 ${
+                  formatFilter === fmt ? 'glass-pill-active' : 'glass-pill'
                 }`}
               >
                 {fmt}
@@ -676,48 +829,223 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             ))}
           </div>
 
-          <div className="space-y-2">
-            {filteredDocs.length === 0 ? (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
-                No matching documents found.
-              </div>
-            ) : (
-              filteredDocs.map((doc) => (
-                <div
-                  key={doc.id}
-                  onClick={() => setSelectedDoc(doc)}
-                  className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2 active:bg-slate-800 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-300 flex items-center justify-center shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-100 truncate">{doc.filename}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {doc.format_type.toUpperCase()} · {formatFileSize(doc.file_size)} ·{' '}
-                        {new Date(doc.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      aria-label={`Preview ${doc.filename}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openPreview(doc);
-                      }}
-                      className="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-indigo-300"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <MoreVertical className="w-4 h-4 text-slate-500" />
-                  </div>
-                </div>
-              ))
-            )}
+          {/* Sort, List/Grid Toggle & Multi-Select Controls */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-sky-400" />
+              <label htmlFor="library-sort" className="sr-only">
+                Sort documents by
+              </label>
+              <select
+                id="library-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortField)}
+                className="min-h-[38px] px-2.5 py-1 rounded-xl glass-input text-xs font-medium"
+              >
+                <option value="date_desc">Newest First</option>
+                <option value="date_asc">Oldest First</option>
+                <option value="name_asc">Name (A–Z)</option>
+                <option value="size_desc">Size (Largest)</option>
+                <option value="type_asc">Type</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectionMode((prev) => {
+                    if (prev) setSelectedDocIds([]);
+                    return !prev;
+                  });
+                }}
+                aria-pressed={selectionMode}
+                className={`min-h-[38px] px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
+                  selectionMode ? 'glass-pill-active' : 'glass-pill'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>{selectionMode ? `Selected (${selectedDocIds.length})` : 'Select'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                className={`min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center ${
+                  viewMode === 'list' ? 'glass-pill-active' : 'glass-pill'
+                }`}
+              >
+                <List className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                className={`min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center ${
+                  viewMode === 'grid' ? 'glass-pill-active' : 'glass-pill'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {/* Batch Multi-Select Action Strip */}
+          {selectionMode && selectedDocIds.length > 0 && (
+            <div className="glass-liquid rounded-2xl p-2.5 flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-semibold px-1">
+                {selectedDocIds.length} selected
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={handleBatchDownload}
+                  className="min-h-[36px] px-2.5 rounded-xl glass-btn-secondary text-[11px] flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5 text-sky-400" /> Save
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={handleBatchShare}
+                  className="min-h-[36px] px-2.5 rounded-xl glass-btn-secondary text-[11px] flex items-center gap-1"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-blue-400" /> Share
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction || !isOnline}
+                  onClick={() => setConfirmBatchDeleteOpen(true)}
+                  className="min-h-[36px] px-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-[11px] font-semibold flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete
+                </button>
+              </div>
+            </div>
+          )}
+
+          {loading && filteredDocs.length === 0 ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-16 rounded-xl skeleton-shimmer border border-white/10" />
+              ))}
+            </div>
+          ) : filteredDocs.length === 0 ? (
+            <div className="glass-card rounded-2xl p-6 text-center text-xs text-[var(--text-secondary)]">
+              No matching documents found.
+            </div>
+          ) : (
+            <div className={viewMode === 'grid' ? 'grid grid-cols-2 gap-2.5' : 'space-y-2'}>
+              {filteredDocs.map((doc) => {
+                const badge = renderDocFormatBadge(doc.format_type);
+                const isSelected = selectedDocIds.includes(doc.id);
+                const isRenamingThisDoc = renamingDocId === doc.id;
+
+                return (
+                  <div
+                    key={doc.id}
+                    onClick={() => {
+                      if (isRenamingThisDoc) return;
+                      if (selectionMode) {
+                        toggleDocSelection(doc.id);
+                      } else {
+                        setSelectedDoc(doc);
+                      }
+                    }}
+                    className={`glass-card rounded-2xl p-3 transition-all cursor-pointer ${
+                      isSelected ? 'border-sky-400 ring-1 ring-sky-400/50' : ''
+                    } ${viewMode === 'grid' ? 'flex flex-col justify-between gap-2.5' : 'flex items-center justify-between gap-2'}`}
+                  >
+                    {isRenamingThisDoc ? (
+                      <div
+                        className="flex items-center gap-1.5 w-full"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="text"
+                          aria-label={`Rename ${doc.filename}`}
+                          value={renameDocDraft}
+                          onChange={(e) => setRenameDocDraft(e.target.value)}
+                          className="flex-1 min-w-0 h-9 px-2.5 rounded-xl glass-input text-xs"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => void handleSaveDocRename(doc)}
+                          aria-label="Save document name"
+                          className="min-w-[36px] min-h-[36px] rounded-xl glass-btn-primary flex items-center justify-center"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingDocId(null)}
+                          aria-label="Cancel document rename"
+                          className="min-w-[36px] min-h-[36px] rounded-xl glass-btn-secondary flex items-center justify-center"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {selectionMode && (
+                            <span className="shrink-0 text-sky-400">
+                              {isSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+                            </span>
+                          )}
+                          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${badge.chip}`}>
+                            {badge.icon}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold truncate">{doc.filename}</p>
+                            <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                              {doc.format_type.toUpperCase()} · {formatFileSize(doc.file_size)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {!selectionMode && (
+                          <div className="flex items-center gap-1 shrink-0 justify-end">
+                            <button
+                              type="button"
+                              aria-label={`Rename ${doc.filename}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRenamingDocId(doc.id);
+                                setRenameDocDraft(doc.filename);
+                              }}
+                              className="min-w-[34px] min-h-[34px] rounded-lg glass-crystal flex items-center justify-center text-[var(--text-secondary)] hover:text-sky-300"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Preview ${doc.filename}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void openPreview(doc);
+                              }}
+                              className="min-w-[34px] min-h-[34px] rounded-lg glass-crystal flex items-center justify-center text-[var(--text-secondary)] hover:text-sky-300"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <MoreVertical className="w-4 h-4 text-[var(--text-muted)]" />
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </>
       ) : (
         <div className="space-y-2.5">
@@ -1109,6 +1437,17 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         busy={deleting}
         onConfirm={handleConfirmDeleteProject}
         onCancel={() => !deleting && setDeleteProjectTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmBatchDeleteOpen}
+        title={`Delete ${selectedDocIds.length} Selected Document${selectedDocIds.length === 1 ? '' : 's'}?`}
+        message={`This permanently deletes ${selectedDocIds.length} document${selectedDocIds.length === 1 ? '' : 's'} from your shared OmniDoc vault.`}
+        confirmLabel="Delete Selected"
+        danger
+        busy={deleting}
+        onConfirm={handleConfirmBatchDelete}
+        onCancel={() => !deleting && setConfirmBatchDeleteOpen(false)}
       />
     </div>
   );

@@ -1,21 +1,29 @@
 import React from 'react';
 import {
+  Camera,
   ChevronRight,
   FileSpreadsheet,
   FileText,
   PenTool,
   Presentation,
   Repeat,
+  ScanText,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { MobileSubView, MobileTab } from '../types';
 
 interface StudiosHubScreenProps {
   onNavigateTab: (tab: MobileTab) => void;
   onOpenSubView: (view: MobileSubView) => void;
+  onQuickCameraScan?: () => void;
 }
 
-export const StudiosHubScreen: React.FC<StudiosHubScreenProps> = ({ onNavigateTab, onOpenSubView }) => {
+export const StudiosHubScreen: React.FC<StudiosHubScreenProps> = ({
+  onNavigateTab,
+  onOpenSubView,
+  onQuickCameraScan,
+}) => {
   const studios: Array<{
     key: string;
     title: string;
@@ -26,21 +34,33 @@ export const StudiosHubScreen: React.FC<StudiosHubScreenProps> = ({ onNavigateTa
     onOpen: () => void;
   }> = [
     {
-      key: 'pdf',
+      key: 'pdf_studio',
       title: 'PDF Studio',
-      subtitle: 'Zoomable page viewer, search, reorder, merge, split, rotate, visual annotations & camera scan.',
+      subtitle:
+        'Zoomable viewer, interactive text editing, permanent content redaction, search, merge, split & signatures.',
       badge: 'Offline + Cloud',
       icon: <FileText className="w-6 h-6 text-rose-400" />,
-      accent: 'border-rose-500/30 bg-rose-500/10',
-      onOpen: () => onNavigateTab('pdf'),
+      accent: 'border-rose-500/30 bg-rose-500/12',
+      onOpen: () => onOpenSubView('pdf_studio'),
+    },
+    {
+      key: 'conversion_studio',
+      title: 'Batch Conversion Studio',
+      subtitle:
+        'Multi-file queue across 11 formats with compatibility validation, on-device engines & ZIP bundle export.',
+      badge: '11 Formats',
+      icon: <Repeat className="w-6 h-6 text-sky-400" />,
+      accent: 'border-sky-500/30 bg-sky-500/12',
+      onOpen: () => onOpenSubView('conversion_studio'),
     },
     {
       key: 'word_studio',
       title: 'Word Document Studio',
-      subtitle: 'Create & edit rich DOCX documents, formatting toolbar, find & replace, export DOCX/PDF/TXT/HTML.',
+      subtitle:
+        'Create & edit rich DOCX documents, formatting toolbar, find & replace, and DOCX/PDF/TXT/HTML export.',
       badge: 'DOCX Engine',
-      icon: <PenTool className="w-6 h-6 text-sky-400" />,
-      accent: 'border-sky-500/30 bg-sky-500/10',
+      icon: <PenTool className="w-6 h-6 text-blue-400" />,
+      accent: 'border-blue-500/30 bg-blue-500/12',
       onOpen: () => onOpenSubView('word_studio'),
     },
     {
@@ -48,84 +68,99 @@ export const StudiosHubScreen: React.FC<StudiosHubScreenProps> = ({ onNavigateTa
       title: 'PowerPoint Slides Studio',
       subtitle: 'Build decks with themes, reorder slides, touch Presentation Mode & export PPTX/PDF.',
       badge: 'PPTX Engine',
-      icon: <Presentation className="w-6 h-6 text-orange-400" />,
-      accent: 'border-orange-500/30 bg-orange-500/10',
+      icon: <Presentation className="w-6 h-6 text-amber-400" />,
+      accent: 'border-amber-500/30 bg-amber-500/12',
       onOpen: () => onOpenSubView('slides_studio'),
     },
     {
       key: 'sheets_studio',
       title: 'Excel Sheets Studio',
-      subtitle: 'Multi-sheet spreadsheet with formulas (=SUM, =AVERAGE, =IF), sort, deduplicate & XLSX/CSV/PDF export.',
+      subtitle:
+        'Multi-sheet spreadsheet with formulas (=SUM, =AVERAGE, =IF), sort, deduplicate & XLSX/CSV/PDF export.',
       badge: 'Formula Engine',
       icon: <FileSpreadsheet className="w-6 h-6 text-emerald-400" />,
-      accent: 'border-emerald-500/30 bg-emerald-500/10',
+      accent: 'border-emerald-500/30 bg-emerald-500/12',
       onOpen: () => onOpenSubView('sheets_studio'),
     },
     {
-      key: 'convert',
-      title: 'Batch Conversion Studio',
-      subtitle: 'Multi-file queue across 11 formats with compatibility ratings, on-device or cloud conversion & ZIP batch.',
-      badge: '11 Formats',
-      icon: <Repeat className="w-6 h-6 text-amber-400" />,
-      accent: 'border-amber-500/30 bg-amber-500/10',
-      onOpen: () => onNavigateTab('convert'),
+      key: 'ocr_studio',
+      title: 'OCR & Image Studio',
+      subtitle:
+        'Multi-page camera scan, OCR text extraction, aspect-locked resize, compress, rotate & scan contrast boost.',
+      badge: 'Scan + OCR + Image',
+      icon: <ScanText className="w-6 h-6 text-cyan-300" />,
+      accent: 'border-cyan-400/30 bg-cyan-500/12',
+      onOpen: () => onOpenSubView('ocr_studio'),
     },
     {
       key: 'ai_assistant',
       title: 'AI Document Assistant',
       subtitle: 'Ask grounded RAG questions across indexed vault documents or execute OmniCore agents.',
       badge: 'RAG + Agents',
-      icon: <Sparkles className="w-6 h-6 text-violet-400" />,
-      accent: 'border-violet-500/30 bg-violet-500/10',
+      icon: <Sparkles className="w-6 h-6 text-blue-300" />,
+      accent: 'border-blue-400/30 bg-blue-500/12',
       onOpen: () => onOpenSubView('ai_assistant'),
     },
     {
-      key: 'ocr_studio',
-      title: 'OCR & Image Studio',
-      subtitle: 'Multi-page camera scan, PDF/Cloud OCR text extraction, image compression & PDF-to-PNG.',
-      badge: 'Scan + OCR',
-      icon: <Sparkles className="w-6 h-6 text-cyan-400" />,
-      accent: 'border-cyan-500/30 bg-cyan-500/10',
-      onOpen: () => onOpenSubView('ocr_studio'),
-    },
-    {
-      key: 'workspaces',
+      key: 'workspace',
       title: 'Team Workspaces',
-      subtitle: 'Shared team documents, member roles, invitations, and live collaboration updates.',
-      badge: 'Collab',
-      icon: <Repeat className="w-6 h-6 text-indigo-400" />,
-      accent: 'border-indigo-500/30 bg-indigo-500/10',
-      onOpen: () => onOpenSubView('workspaces'),
+      subtitle: 'Shared team documents, member roles, invitations, and live workspace chat.',
+      badge: 'Collaboration',
+      icon: <Users className="w-6 h-6 text-sky-300" />,
+      accent: 'border-sky-400/30 bg-sky-500/12',
+      onOpen: () => onNavigateTab('workspace'),
     },
   ];
 
   return (
-    <div className="space-y-3 pb-6">
-      <p className="text-xs text-slate-400">
-        Dedicated mobile-optimized studios powered by OmniDoc engines and shared cloud APIs.
-      </p>
-      {studios.map((s) => (
-        <button
-          key={s.key}
-          type="button"
-          onClick={s.onOpen}
-          className="w-full bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center gap-3.5 text-left active:bg-slate-800"
-        >
-          <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${s.accent}`}>
-            {s.icon}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-bold text-slate-100">{s.title}</h3>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
-                {s.badge}
-              </span>
+    <div className="space-y-4 pb-6">
+      {/* Studio Overview Banner */}
+      <div className="glass-liquid rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+            OmniDoc Studio Suite
+          </p>
+          <h2 className="font-display text-base font-bold mt-0.5">All Document Studios &amp; Tools</h2>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Native mobile studios synced with your enterprise cloud vault.
+          </p>
+        </div>
+        {onQuickCameraScan && (
+          <button
+            type="button"
+            onClick={onQuickCameraScan}
+            className="min-h-[44px] px-3.5 rounded-xl glass-btn-primary text-xs flex items-center gap-1.5 shrink-0"
+          >
+            <Camera className="w-4 h-4" />
+            <span>Scan</span>
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-2.5">
+        {studios.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            onClick={s.onOpen}
+            className="w-full min-h-[72px] glass-card rounded-2xl p-4 flex items-center gap-3.5 text-left active:scale-[0.99] transition-transform"
+          >
+            <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${s.accent}`}>
+              {s.icon}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{s.subtitle}</p>
-          </div>
-          <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
-        </button>
-      ))}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-display text-sm font-bold">{s.title}</h3>
+                <span className="text-[10px] px-2 py-0.5 rounded-full glass-pill font-semibold">
+                  {s.badge}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{s.subtitle}</p>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[var(--text-muted)] shrink-0" />
+          </button>
+        ))}
+      </div>
     </div>
   );
 };

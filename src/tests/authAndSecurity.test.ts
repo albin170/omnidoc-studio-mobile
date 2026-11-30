@@ -93,6 +93,9 @@ describe('Auth, Security & Session Management', () => {
     expect(appLink?.host).toBe('auth');
     expect(appLink?.params.code).toBe('one_time_code_123');
 
+    const mobileAppLink = parseDeepLinkUrl('https://omnidoc-studio-mobile.vercel.app/mobile/tools');
+    expect(mobileAppLink?.host).toBe('tools');
+
     const unsafeQuery = parseDeepLinkUrl('omnidoc://auth/callback?access_token=jwt.secret.token');
     expect(unsafeQuery?.host).toBe('rejected');
     expect(unsafeQuery?.securityWarning).toBeTruthy();
@@ -200,6 +203,33 @@ describe('Auth, Security & Session Management', () => {
     expect(first.title).toBe('Renamed Deck');
     expect(second.version).toBe(2);
     await expect(apiClient.renameProject('proj-1', '   ')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('supports cloud document rename PATCH and rejects blank names', async () => {
+    apiClient.setToken(makeJwt(3600));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 'doc-99',
+          org_id: 'org-1',
+          user_id: 'user-123',
+          filename: 'Final_Contract.pdf',
+          file_size: 1024,
+          mime_type: 'application/pdf',
+          format_type: 'pdf',
+          content_hash_sha256: 'abc',
+          version: 1,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }),
+        { status: 200 }
+      )
+    );
+
+    const renamed = await apiClient.renameDocument('doc-99', 'Final_Contract.pdf');
+    expect(renamed.filename).toBe('Final_Contract.pdf');
+    expect(fetchSpy.mock.calls[0]?.[0]).toContain('/documents/doc-99');
+    await expect(apiClient.renameDocument('doc-99', '   ')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('reports web_session vault backend safely when outside native Android/iOS runtimes', async () => {

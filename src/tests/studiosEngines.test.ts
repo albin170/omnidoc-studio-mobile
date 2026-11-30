@@ -6,7 +6,9 @@ import {
   executeFileConversion,
   getConversionCompatibilityReport,
   validateConversionOutput,
+  validateConvertedOutput,
 } from '../engines/converter';
+import { computeAspectDimensions, computeCompressionRatioPct } from '../engines/imageEngine';
 import {
   convertTextOrDocxToPdf,
   createDocxBlob,
@@ -17,12 +19,15 @@ import {
 import { searchAndRedactPdf } from '../engines/pdfRedactionService';
 import {
   applyPdfAnnotations,
+  applyPdfModifications,
   compressPdf,
   countTextOccurrencesInPdf,
   deletePdfPage,
   duplicatePdfPage,
+  extractPageTextItems,
   extractTextFromPdf,
   insertBlankPage,
+  loadPdfForViewing,
   mergePdfFiles,
   reorderPdfPages,
   rotatePdfPage,
@@ -322,5 +327,45 @@ describe('Mobile Document Engines (PDF, Word, PowerPoint, Sheets, Batch Conversi
       arrayBuffer: async () => new ArrayBuffer(0),
     } as unknown as File;
     await expect(parseSpreadsheetFile(fakeHuge)).rejects.toThrow(/25MB/i);
+  });
+
+  it('extracts PDF text spans, applies in-place edits with stream scrubbing, validates bytes, and computes image dimensions', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    page.drawText('OLD_CLAUSE_123', { x: 60, y: 740, size: 14 });
+    const bytes = await doc.save();
+
+    const pdfJsDoc = await loadPdfForViewing(bytes);
+    const spans = await extractPageTextItems(pdfJsDoc, 1, 1.0);
+    expect(spans.length).toBeGreaterThanOrEqual(1);
+    const targetSpan = spans.find((s) => s.str.includes('OLD_CLAUSE_123'))!;
+    expect(targetSpan).toBeTruthy();
+
+    const modified = await applyPdfModifications(bytes, [], {
+      textEdits: [
+        {
+          id: targetSpan.id,
+          pageIndex: 0,
+          originalText: targetSpan.str,
+          newText: 'UPDATED_CLAUSE_456',
+          pdfX: targetSpan.pdfX,
+          pdfY: targetSpan.pdfY,
+          width: targetSpan.width,
+          height: targetSpan.height,
+          fontSize: 14,
+          fontFamily: 'Helvetica',
+        },
+      ],
+    });
+    const modifiedText = await extractTextFromPdf(modified);
+    expect(modifiedText).toContain('UPDATED_CLAUSE_456');
+    expect(modifiedText).not.toContain('OLD_CLAUSE_123');
+
+    expect((await validateConvertedOutput(modified, 'pdf')).valid).toBe(true);
+    expect((await validateConvertedOutput(new Uint8Array([1, 2, 3]), 'pdf')).valid).toBe(false);
+
+    expect(computeAspectDimensions(1920, 1080, 960, undefined, true)).toEqual({ width: 960, height: 540 });
+    expect(computeAspectDimensions(1000, 1000, 500, 300, false)).toEqual({ width: 500, height: 300 });
+    expect(computeCompressionRatioPct(1000, 250)).toBe(75);
   });
 });

@@ -1,18 +1,81 @@
 @import "tailwindcss";
 
+/* ═══════════════════════════════════════════════════════════════
+   OMNIDOC STUDIO MOBILE — WEBSITE-MATCHED LIQUID GLASS SYSTEM
+   Synchronized with omnidoc-studio/src/index.css
+   ═══════════════════════════════════════════════════════════════ */
+
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  --bg-primary: #080D18;
+  --bg-secondary: #101A2C;
+  --bg-deep: #040812;
+  --bg-surface: rgba(13, 21, 38, 0.84);
+  --bg-surface-strong: rgba(10, 16, 30, 0.94);
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  --accent-primary: #3B82F6;
+  --accent-blue: #2563EB;
+  --accent-ice: #38BDF8;
+  --accent-red: #EF4444;
+  --accent-crimson: #FF3366;
+
+  --border-subtle: rgba(255, 255, 255, 0.10);
+  --border-accent: rgba(56, 189, 248, 0.35);
+
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+}
+
+:root[data-theme='light'] {
+  --bg-primary: #F1F5F9;
+  --bg-secondary: #FFFFFF;
+  --bg-deep: #E2E8F0;
+  --bg-surface: rgba(255, 255, 255, 0.90);
+  --bg-surface-strong: rgba(255, 255, 255, 0.97);
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --border-accent: rgba(37, 99, 235, 0.40);
 }
 
 html,
 body,
 #root {
   height: 100%;
-  background-color: #0b1120;
-  color: #f1f5f9;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
 }
 
 .pt-safe {
@@ -20,10 +83,252 @@ body,
 }
 
 .pb-safe {
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
-/* Custom sleek scrollbars for mobile sheet grids & viewers */
+/* Website Liquid-Glass Ambient Background Canvas */
+.omnidoc-canvas {
+  background-color: var(--bg-primary);
+  background-image:
+    radial-gradient(at 10% 8%, rgba(255, 51, 102, 0.14) 0px, transparent 52%),
+    radial-gradient(at 92% 10%, rgba(56, 189, 248, 0.15) 0px, transparent 50%),
+    radial-gradient(at 50% 94%, rgba(37, 99, 235, 0.14) 0px, transparent 55%);
+}
+
+:root[data-theme='light'] .omnidoc-canvas {
+  background-image:
+    radial-gradient(at 10% 8%, rgba(255, 51, 102, 0.08) 0px, transparent 48%),
+    radial-gradient(at 92% 10%, rgba(37, 99, 235, 0.10) 0px, transparent 48%);
+}
+
+/* Light-mode compatibility overrides for legacy Tailwind slate-900/950 surfaces */
+:root[data-theme='light'] .bg-slate-900,
+:root[data-theme='light'] .bg-slate-950,
+:root[data-theme='light'] .bg-\[\#0B1120\],
+:root[data-theme='light'] .bg-\[\#080D18\] {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .border-slate-800,
+:root[data-theme='light'] .border-slate-700 {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+:root[data-theme='light'] .text-slate-100,
+:root[data-theme='light'] .text-slate-200,
+:root[data-theme='light'] .text-slate-50,
+:root[data-theme='light'] .text-white {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .text-slate-300,
+:root[data-theme='light'] .text-slate-400 {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .glass-btn-primary,
+:root[data-theme='light'] .glass-btn-primary *,
+:root[data-theme='light'] .bg-indigo-600,
+:root[data-theme='light'] .bg-rose-600 {
+  color: #FFFFFF !important;
+}
+
+/* Liquid Hero Panel (.glass-liquid) */
+.glass-liquid {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 51, 102, 0.13) 0%,
+    rgba(10, 16, 32, 0.90) 48%,
+    rgba(56, 189, 248, 0.13) 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 18px 45px -12px rgba(0, 0, 0, 0.72),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+:root[data-theme='light'] .glass-liquid {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 51, 102, 0.09) 0%,
+    rgba(255, 255, 255, 0.96) 50%,
+    rgba(56, 189, 248, 0.12) 100%
+  );
+  border-color: rgba(37, 99, 235, 0.22);
+  box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.12);
+}
+
+/* Layered Card (.glass-card / .glass-layered) */
+.glass-card,
+.glass-layered {
+  background: linear-gradient(
+    145deg,
+    rgba(16, 26, 44, 0.86) 0%,
+    rgba(8, 13, 24, 0.94) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    0 12px 30px -10px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme='light'] .glass-card,
+:root[data-theme='light'] .glass-layered {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.10);
+}
+
+/* Crystal Metric / Tile (.glass-crystal) */
+.glass-crystal {
+  background: rgba(8, 14, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme='light'] .glass-crystal {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.10);
+}
+
+/* Topbar & Bottom Nav Glass */
+.glass-topbar {
+  background: linear-gradient(180deg, rgba(8, 13, 24, 0.94) 0%, rgba(5, 9, 18, 0.97) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+
+.glass-bottomnav {
+  background: linear-gradient(180deg, rgba(10, 16, 30, 0.94) 0%, rgba(6, 10, 20, 0.98) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(56, 189, 248, 0.18);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='light'] .glass-topbar,
+:root[data-theme='light'] .glass-bottomnav {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: 0 2px 16px rgba(15, 23, 42, 0.08);
+}
+
+/* Dual Crimson + Azure Primary CTA (.glass-btn-primary) */
+.glass-btn-primary {
+  background: linear-gradient(135deg, #FF3366 0%, #E11D48 45%, #2563EB 100%);
+  color: #FFFFFF;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow:
+    0 6px 22px rgba(255, 51, 102, 0.28),
+    0 6px 22px rgba(37, 99, 235, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+.glass-btn-primary:active {
+  transform: scale(0.985);
+}
+
+.glass-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.glass-btn-secondary {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 51, 102, 0.08) 0%,
+    rgba(13, 21, 38, 0.85) 50%,
+    rgba(56, 189, 248, 0.08) 100%
+  );
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+:root[data-theme='light'] .glass-btn-secondary {
+  background: #F8FAFC;
+  color: #0F172A;
+}
+
+/* Form Inputs (.glass-input) */
+.glass-input {
+  background: rgba(8, 14, 28, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #F8FAFC;
+  outline: none;
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+}
+
+.glass-input:focus {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+:root[data-theme='light'] .glass-input {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
+
+/* Pills */
+.glass-pill {
+  background: rgba(16, 26, 44, 0.72);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.glass-pill-active {
+  background: linear-gradient(135deg, rgba(255, 51, 102, 0.20) 0%, rgba(56, 189, 248, 0.22) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #FFFFFF;
+  box-shadow: 0 0 18px -4px rgba(56, 189, 248, 0.35);
+}
+
+:root[data-theme='light'] .glass-pill-active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.14) 0%, rgba(56, 189, 248, 0.22) 100%);
+  border-color: #2563EB;
+  color: #0F172A;
+}
+
+/* Loading Skeleton Shimmer */
+@keyframes omnidoc-skeleton {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(56, 189, 248, 0.12) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: omnidoc-skeleton 1.5s infinite linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer,
+  .glass-btn-primary:active {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+/* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -32,6 +337,6 @@ body,
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(56, 189, 248, 0.25);
   border-radius: 9999px;
 }

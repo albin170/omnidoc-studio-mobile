@@ -5,7 +5,6 @@ import {
   Clock,
   CreditCard,
   Download,
-  Key,
   KeyRound,
   Layers,
   LogOut,
@@ -19,15 +18,21 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import { saveFileToDevice } from '../services/nativeBridge';
-import { MobileSubView } from '../types';
+import { MobileSubView, MobileTab } from '../types';
 
 interface ProfileScreenProps {
   unreadCount?: number;
+  onNavigateTab?: (tab: MobileTab) => void;
   onOpenSubView: (view: MobileSubView) => void;
   onToast: (type: 'info' | 'success' | 'error', message: string) => void;
 }
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({ unreadCount = 0, onOpenSubView, onToast }) => {
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({
+  unreadCount = 0,
+  onNavigateTab,
+  onOpenSubView,
+  onToast,
+}) => {
   const { user, entitlements, isAdmin, isOnline, updateLocalUser, logout } = useAuth();
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [subscription, setSubscription] = useState<any>(null);
@@ -91,106 +96,108 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ unreadCount = 0, o
   };
 
   const quickLinks: Array<{
-    id: MobileSubView;
+    key: string;
     title: string;
     subtitle: string;
     icon: React.ReactNode;
     badge?: string;
+    onOpen: () => void;
   }> = [
     {
-      id: 'settings',
-      title: 'Account Settings',
-      subtitle: 'Backend endpoint, notification prefs, privacy & account deletion',
-      icon: <Settings className="w-5 h-5 text-slate-300" />,
+      key: 'settings',
+      title: 'Account Settings & Theme',
+      subtitle: 'Appearance, backend endpoint, notification prefs, privacy & API keys',
+      icon: <Settings className="w-5 h-5 text-sky-400" />,
+      onOpen: () => onOpenSubView('settings'),
     },
     {
-      id: 'notifications',
+      key: 'notifications',
       title: 'Notifications & Support',
       subtitle: 'Alerts, active announcements & administrator support',
       icon: <Bell className="w-5 h-5 text-cyan-400" />,
       badge: unreadCount > 0 ? String(unreadCount) : undefined,
+      onOpen: () => onOpenSubView('notifications'),
     },
     {
-      id: 'history',
+      key: 'history',
       title: 'Document History & Jobs',
       subtitle: 'Cloud processing jobs, approvals & device activity log',
-      icon: <Clock className="w-5 h-5 text-indigo-400" />,
+      icon: <Clock className="w-5 h-5 text-blue-400" />,
+      onOpen: () => onOpenSubView('history'),
     },
     {
-      id: 'studios_hub',
+      key: 'tools',
       title: 'All Document Studios',
-      subtitle: 'Word, PowerPoint, Excel Sheets, PDF, OCR, Converter & AI',
+      subtitle: 'PDF, Word, PowerPoint, Excel Sheets, OCR & Converter',
       icon: <Layers className="w-5 h-5 text-emerald-400" />,
+      onOpen: () => (onNavigateTab ? onNavigateTab('tools') : onOpenSubView('pdf_studio')),
     },
     {
-      id: 'workspaces',
+      key: 'workspace',
       title: 'Team Workspaces',
       subtitle: 'Shared folders, team member roles, invites & collaboration',
       icon: <UserCheck className="w-5 h-5 text-sky-400" />,
+      onOpen: () => (onNavigateTab ? onNavigateTab('workspace') : onOpenSubView('ai_assistant')),
     },
     {
-      id: 'ai_assistant',
+      key: 'ai_assistant',
       title: 'OmniCore AI Assistant',
       subtitle: 'Document RAG Q&A & autonomous workflow agents',
-      icon: <Sparkles className="w-5 h-5 text-violet-400" />,
-    },
-    {
-      id: 'settings',
-      title: 'Developer API Keys',
-      subtitle: 'Create & revoke personal REST API keys in Settings',
-      icon: <Key className="w-5 h-5 text-amber-400" />,
+      icon: <Sparkles className="w-5 h-5 text-rose-400" />,
+      onOpen: () => onOpenSubView('ai_assistant'),
     },
   ];
 
   if (isAdmin) {
     quickLinks.push({
-      id: 'admin',
+      key: 'admin',
       title: 'Admin Console',
       subtitle: 'Server-verified telemetry, user management & audit logs',
       icon: <ShieldAlert className="w-5 h-5 text-amber-400" />,
       badge: user?.role.toUpperCase(),
+      onOpen: () => onOpenSubView('admin'),
     });
   }
 
   return (
     <div className="space-y-4 pb-6">
       {/* Identity Card */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+      <div className="glass-liquid rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-sky-400/35 text-sky-300 flex items-center justify-center shrink-0">
             <UserCheck className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <p className="text-base font-bold text-slate-100 truncate">{user?.fullName}</p>
-            <p className="text-xs text-slate-400 truncate">{user?.email}</p>
+            <p className="font-display text-base font-bold truncate">{user?.fullName}</p>
+            <p className="text-xs text-[var(--text-secondary)] truncate">{user?.email}</p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-slate-400">
-          <div className="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
-            Role: <strong className="text-slate-200 uppercase">{user?.role}</strong>
+        <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-[var(--text-secondary)]">
+          <div className="glass-crystal rounded-xl p-2.5">
+            Role: <strong className="text-[var(--text-primary)] uppercase">{user?.role}</strong>
           </div>
-          <div className="bg-slate-950 rounded-xl p-2.5 border border-slate-800 truncate">
-            Org ID: <strong className="text-slate-200 font-mono">{user?.orgId?.slice(0, 8)}…</strong>
+          <div className="glass-crystal rounded-xl p-2.5 truncate">
+            Org ID: <strong className="text-[var(--text-primary)] font-mono-code">{user?.orgId?.slice(0, 8)}…</strong>
           </div>
         </div>
       </div>
 
       {/* Subscription Card */}
       {(subscription || entitlements) && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-2">
+        <div className="glass-card rounded-2xl p-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <CreditCard className="w-5 h-5 text-cyan-400 shrink-0" />
+            <CreditCard className="w-5 h-5 text-sky-400 shrink-0" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-100 truncate">
+              <p className="text-sm font-semibold truncate">
                 {subscription?.plan_name || entitlements?.plan_name || 'Plan'}
               </p>
-              <p className="text-xs text-slate-400 truncate">
+              <p className="text-xs text-[var(--text-secondary)] truncate">
                 Status: {subscription?.status || (entitlements?.is_active ? 'active' : 'inactive')} · Support:{' '}
                 {subscription?.support_level || entitlements?.support_level || 'standard'}
               </p>
             </div>
           </div>
-          <span className="text-xs font-semibold uppercase px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 shrink-0">
+          <span className="text-xs font-semibold uppercase px-2.5 py-1 rounded-full glass-pill-active shrink-0">
             {subscription?.plan_slug || entitlements?.plan_slug || user?.planTier}
           </span>
         </div>
@@ -198,29 +205,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ unreadCount = 0, o
 
       {/* Account Hub Navigation Links */}
       <div className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Account &amp; Workspace Hub</h3>
-        {quickLinks.map((link, idx) => (
+        {quickLinks.map((link) => (
           <button
-            key={`${link.id}-${idx}`}
+            key={link.key}
             type="button"
-            onClick={() => onOpenSubView(link.id)}
-            className="w-full bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3 text-left active:bg-slate-800"
+            onClick={link.onOpen}
+            className="w-full min-h-[56px] glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform"
           >
-            <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
-              {link.icon}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-slate-100 truncate">{link.title}</p>
-                {link.badge && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 shrink-0">
-                    {link.badge}
-                  </span>
-                )}
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl glass-crystal flex items-center justify-center shrink-0">
+                {link.icon}
               </div>
-              <p className="text-[11px] text-slate-400 truncate">{link.subtitle}</p>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate">{link.title}</p>
+                <p className="text-[11px] text-[var(--text-secondary)] truncate">{link.subtitle}</p>
+              </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+            <div className="flex items-center gap-2 shrink-0">
+              {link.badge && (
+                <span className="px-2 py-0.5 rounded-full glass-pill-active text-[10px] font-bold">
+                  {link.badge}
+                </span>
+              )}
+              <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+            </div>
           </button>
         ))}
       </div>

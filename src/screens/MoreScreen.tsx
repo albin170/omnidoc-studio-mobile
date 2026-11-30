@@ -15,10 +15,10 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({ unreadCount, onOpenSubVi
 
   const items: Array<{ id: MobileSubView; title: string; subtitle: string; icon: React.ReactNode; badge?: string }> = [
     {
-      id: 'studios_hub',
-      title: 'All Document Studios',
+      id: 'pdf_studio',
+      title: 'PDF & Document Studios',
       subtitle: 'Word, PowerPoint, Excel Sheets, PDF & Converter',
-      icon: <Layers className="w-5 h-5 text-indigo-400" />,
+      icon: <Layers className="w-5 h-5 text-sky-400" />,
     },
     {
       id: 'history',

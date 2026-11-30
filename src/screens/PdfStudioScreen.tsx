@@ -33,11 +33,12 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { formatFileSize } from '../engines/formatDetector';
 import {
-  applyPdfAnnotations,
+  applyPdfModifications,
   compressPdf,
   countTextOccurrencesInPdf,
   deletePdfPage,
   duplicatePdfPage,
+  extractPageTextItems,
   extractTextFromPdf,
   imagesToPdf,
   insertBlankPage,
@@ -56,7 +57,7 @@ import {
 import { apiClient } from '../services/apiClient';
 import { captureDocumentPhoto, hapticTap, saveFileToDevice, shareDocumentFile } from '../services/nativeBridge';
 import { offlineStore } from '../services/offlineStore';
-import { PDFAnnotation } from '../types';
+import { PDFAnnotation, PdfTextEdit, PdfTextItem } from '../types';
 
 export interface PdfStudioScreenProps {
   initialFile?: File | null;
@@ -122,6 +123,17 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
   const [redactTermInput, setRedactTermInput] = useState('');
   const [redactTerms, setRedactTerms] = useState<string[]>([]);
   const [redactionReport, setRedactionReport] = useState<RedactionVerificationReport | null>(null);
+
+  // Interactive In-Place Text Editing
+  const [showTextEditSheet, setShowTextEditSheet] = useState(false);
+  const [pageTextItems, setPageTextItems] = useState<PdfTextItem[]>([]);
+  const [textEdits, setTextEdits] = useState<Record<string, PdfTextEdit>>({});
+  const [selectedSpan, setSelectedSpan] = useState<PdfTextItem | null>(null);
+  const [editDraftText, setEditDraftText] = useState('');
+  const [editFontFamily, setEditFontFamily] = useState<'Helvetica' | 'TimesRoman' | 'Courier'>('Helvetica');
+  const [editFontSize, setEditFontSize] = useState(12);
+  const [editFontColor, setEditFontColor] = useState('#000000');
+  const [editFontWeight, setEditFontWeight] = useState<'normal' | 'bold'>('normal');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const openInputRef = useRef<HTMLInputElement>(null);
@@ -193,13 +205,19 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
 
     const task = renderPdfPageToCanvas(pdfJsDoc, currentPage, canvas, zoomScale);
     task.promise
-      .then(() => {
+      .then(async () => {
         if (!active || !canvas) return;
         if (canvas.width > 0 && canvas.height > 0) {
           setPagePointSize({
             width: canvas.width / zoomScale,
             height: canvas.height / zoomScale,
           });
+        }
+        try {
+          const items = await extractPageTextItems(pdfJsDoc, currentPage, zoomScale);
+          if (active) setPageTextItems(items);
+        } catch {
+          if (active) setPageTextItems([]);
         }
       })
       .catch((err: any) => {
@@ -653,38 +671,75 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
 
   const handleApplyVisualAnnotations = async () => {
     if (!pdfBytes) return;
-    const hasChanges = annotations.length > 0 || watermarkText.trim().length > 0 || addPageNumbers;
+    const activeEdits = Object.values(textEdits);
+    const hasChanges =
+      annotations.length > 0 || watermarkText.trim().length > 0 || addPageNumbers || activeEdits.length > 0;
     if (!hasChanges) {
-      onToast('info', 'Add a text note, highlight, signature, watermark, or page numbers first.');
+      onToast('info', 'Add a text edit, note, highlight, signature, watermark, or page numbers first.');
       return;
     }
 
     setBusy(true);
     try {
-      const updated = await applyPdfAnnotations(pdfBytes, annotations, {
+      const updated = await applyPdfModifications(pdfBytes, annotations, {
         watermarkText: watermarkText.trim() || undefined,
         addPageNumbers,
+        textEdits: activeEdits,
       });
+      setAnnotations([]);
+      setTextEdits({});
+      setSelectedSpan(null);
+      setWatermarkText('');
+      setAddPageNumbers(false);
+      setPlacementTool('none');
       await loadBytes(updated, fileName, currentPage);
       await offlineStore.appendHistory({
         kind: 'pdf_operation',
-        title: `Applied visual overlays to ${fileName}`,
+        title: `Applied edits & overlays to ${fileName}`,
         sourceFormat: 'pdf',
         targetFormat: 'pdf',
         sizeBytes: updated.byteLength,
         status: 'completed',
       });
-      setAnnotations([]);
-      setWatermarkText('');
-      setAddPageNumbers(false);
-      setPlacementTool('none');
       await hapticTap('medium');
-      onToast('success', 'Applied visual annotations and overlays to PDF.');
+      onToast('success', 'Applied PDF edits and visual overlays cleanly.');
     } catch (err: any) {
-      onToast('error', err?.message || 'Failed to apply visual annotations');
+      onToast('error', err?.message || 'Failed to apply modifications');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSelectTextSpan = (item: PdfTextItem) => {
+    const existing = textEdits[item.id];
+    setSelectedSpan(item);
+    setEditDraftText(existing ? existing.newText : item.str);
+    setEditFontSize(existing?.fontSize || item.fontSize || 12);
+    setEditFontFamily(existing?.fontFamily || 'Helvetica');
+    setEditFontWeight(existing?.fontWeight || 'normal');
+    setEditFontColor(existing?.fontColor || '#000000');
+  };
+
+  const handleQueueTextEdit = (isDeleted = false) => {
+    if (!selectedSpan) return;
+    const edit: PdfTextEdit = {
+      id: selectedSpan.id,
+      pageIndex: currentPage - 1,
+      originalText: selectedSpan.str,
+      newText: isDeleted ? '' : editDraftText,
+      pdfX: selectedSpan.pdfX,
+      pdfY: selectedSpan.pdfY,
+      width: selectedSpan.width / Math.max(0.25, zoomScale),
+      height: selectedSpan.height / Math.max(0.25, zoomScale),
+      fontSize: editFontSize,
+      fontFamily: editFontFamily,
+      fontWeight: editFontWeight,
+      fontColor: editFontColor,
+      isDeleted,
+    };
+    setTextEdits((prev) => ({ ...prev, [selectedSpan.id]: edit }));
+    setSelectedSpan(null);
+    onToast('success', isDeleted ? 'Queued text span deletion.' : 'Queued text span replacement.');
   };
 
   const exportBlob = () => (pdfBytes ? new Blob([pdfBytes as any], { type: 'application/pdf' }) : null);
@@ -1116,6 +1171,168 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
                       </p>
                     )}
                   </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Interactive In-Place Text Editor Sheet */}
+          <div className="glass-card rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowTextEditSheet((s) => !s)}
+              className="w-full min-h-[48px] p-3.5 flex items-center justify-between text-left"
+            >
+              <span className="text-xs font-semibold flex items-center gap-2">
+                <Type className="w-4 h-4 text-sky-400" />
+                Edit PDF Text (Pg {currentPage})
+                {Object.keys(textEdits).length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full glass-pill-active text-[10px] font-bold">
+                    {Object.keys(textEdits).length} queued
+                  </span>
+                )}
+              </span>
+              <span className="text-[11px] text-sky-400 font-semibold">
+                {showTextEditSheet ? 'Hide' : 'Open'}
+              </span>
+            </button>
+
+            {showTextEditSheet && (
+              <div className="px-3.5 pb-4 pt-2 space-y-3 border-t border-white/10 text-xs">
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Select any detected text span on Page {currentPage} to edit or delete it (scrubs original text
+                  from underlying PDF streams when applied).
+                </p>
+
+                {pageTextItems.length === 0 ? (
+                  <p className="text-[11px] text-amber-300">
+                    No selectable text spans detected on Page {currentPage} (page may be scanned imagery).
+                  </p>
+                ) : (
+                  <div className="max-h-36 overflow-y-auto space-y-1.5">
+                    {pageTextItems.slice(0, 60).map((item) => {
+                      const queued = textEdits[item.id];
+                      const active = selectedSpan?.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectTextSpan(item)}
+                          className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 ${
+                            active
+                              ? 'glass-pill-active'
+                              : queued
+                              ? 'glass-crystal border-sky-400/50'
+                              : 'glass-crystal'
+                          }`}
+                        >
+                          <span className="truncate font-medium">
+                            {queued ? (queued.isDeleted ? `[Deleted: ${item.str}]` : queued.newText) : item.str}
+                          </span>
+                          <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                            {item.fontSize}pt
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {selectedSpan && (
+                  <div className="glass-crystal rounded-xl p-3 space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-sky-400 font-semibold truncate">
+                        Editing: &quot;{selectedSpan.str}&quot;
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSpan(null)}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      aria-label="Replacement PDF text"
+                      value={editDraftText}
+                      onChange={(e) => setEditDraftText(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl glass-input text-xs"
+                    />
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <select
+                        aria-label="Font family"
+                        value={editFontFamily}
+                        onChange={(e) => setEditFontFamily(e.target.value as any)}
+                        className="h-9 px-2 rounded-lg glass-input text-[11px]"
+                      >
+                        <option value="Helvetica">Helvetica</option>
+                        <option value="TimesRoman">Times</option>
+                        <option value="Courier">Courier</option>
+                      </select>
+                      <input
+                        type="number"
+                        aria-label="Font size"
+                        min={6}
+                        max={72}
+                        value={editFontSize}
+                        onChange={(e) => setEditFontSize(Number(e.target.value) || 12)}
+                        className="h-9 px-2 rounded-lg glass-input text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditFontWeight((w) => (w === 'bold' ? 'normal' : 'bold'))}
+                        className={`h-9 rounded-lg text-[11px] font-bold ${
+                          editFontWeight === 'bold' ? 'glass-pill-active' : 'glass-pill'
+                        }`}
+                      >
+                        Bold
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {['#000000', '#1d4ed8', '#dc2626', '#059669'].map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setEditFontColor(c)}
+                            aria-label={`Edit text color ${c}`}
+                            style={{ backgroundColor: c }}
+                            className={`w-6 h-6 rounded-full border ${
+                              editFontColor === c ? 'border-white scale-110' : 'border-slate-700'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleQueueTextEdit(true)}
+                          className="h-9 px-3 rounded-xl bg-rose-500/20 border border-rose-500/35 text-rose-300 text-[11px] font-semibold"
+                        >
+                          Delete Span
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleQueueTextEdit(false)}
+                          className="h-9 px-3 rounded-xl glass-btn-primary text-[11px]"
+                        >
+                          Queue Edit
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {Object.keys(textEdits).length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleApplyVisualAnnotations}
+                    className="w-full h-10 rounded-xl glass-btn-primary text-xs flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" /> Apply {Object.keys(textEdits).length} Text Edit(s) to PDF
+                  </button>
                 )}
               </div>
             )}

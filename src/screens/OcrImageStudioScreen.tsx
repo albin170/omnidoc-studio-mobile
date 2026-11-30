@@ -18,7 +18,14 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { createDocxBlob } from '../engines/docxService';
 import { formatFileSize } from '../engines/formatDetector';
-import { compressAndResizeImage, convertImageToPdf } from '../engines/imageService';
+import {
+  compressAndResizeImage,
+  convertImageToPdf,
+  enhanceDocumentScanImage,
+  getImageDimensions,
+  resizeImageCustom,
+  rotateImageBlob,
+} from '../engines/imageEngine';
 import { performMobileOcr, MobileOcrResult } from '../engines/ocrService';
 import { imagesToPdf, renderPdfPagesToImages } from '../engines/pdfService';
 import { apiClient } from '../services/apiClient';
@@ -58,8 +65,13 @@ export const OcrImageStudioScreen: React.FC<{
   const ocrInputRef = useRef<HTMLInputElement>(null);
 
   // Image Studio State
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
+  const [naturalDims, setNaturalDims] = useState<{ width: number; height: number } | null>(null);
+  const [resizeWidth, setResizeWidth] = useState<string>('');
+  const [resizeHeight, setResizeHeight] = useState<string>('');
+  const [lockAspectRatio, setLockAspectRatio] = useState(true);
   const [targetImgFormat, setTargetImgFormat] = useState<'jpeg' | 'png' | 'webp'>('jpeg');
-  const [compressQuality, setCompressQuality] = useState(0.75);
+  const [compressQuality, setCompressQuality] = useState(0.78);
   const [maxDim, setMaxDim] = useState(1600);
   const [compressionStats, setCompressionStats] = useState<{
     filename: string;
@@ -200,6 +212,102 @@ export const OcrImageStudioScreen: React.FC<{
     } finally {
       setBusy(false);
       setStatusLabel('');
+    }
+  };
+
+  const handlePickImageForLab = async (file: File | undefined) => {
+    if (!file) return;
+    setSelectedImageFile(file);
+    try {
+      const dims = await getImageDimensions(file);
+      setNaturalDims({ width: dims.naturalWidth, height: dims.naturalHeight });
+      setResizeWidth(String(dims.naturalWidth));
+      setResizeHeight(String(dims.naturalHeight));
+    } catch {
+      setNaturalDims(null);
+    }
+    await handleOptimizeImage(file);
+  };
+
+  const handleCustomResize = async () => {
+    if (!selectedImageFile) return;
+    const w = resizeWidth.trim() ? Number(resizeWidth) : undefined;
+    const h = resizeHeight.trim() ? Number(resizeHeight) : undefined;
+    setBusy(true);
+    try {
+      const res = await resizeImageCustom(selectedImageFile, {
+        width: w,
+        height: h,
+        maintainAspectRatio: lockAspectRatio,
+        quality: compressQuality,
+        format: targetImgFormat,
+      });
+      const base = selectedImageFile.name.replace(/\.[^/.]+$/, '');
+      const ext = targetImgFormat === 'jpeg' ? 'jpg' : targetImgFormat;
+      setCompressionStats({
+        filename: `${base}_${res.width}x${res.height}.${ext}`,
+        originalSize: res.originalSize,
+        compressedSize: res.processedSize,
+        width: res.width,
+        height: res.height,
+        blob: res.blob,
+      });
+      setResizeWidth(String(res.width));
+      setResizeHeight(String(res.height));
+      onToast('success', `Resized to ${res.width}×${res.height} (${res.savingsPct}% size change).`);
+    } catch (err: any) {
+      onToast('error', err?.message || 'Custom resize failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRotateSelectedImage = async () => {
+    if (!selectedImageFile) return;
+    setBusy(true);
+    try {
+      const rotated = await rotateImageBlob(selectedImageFile, 90, targetImgFormat, compressQuality);
+      const ext = targetImgFormat === 'jpeg' ? 'jpg' : targetImgFormat;
+      const base = selectedImageFile.name.replace(/\.[^/.]+$/, '');
+      const nextFile = new File([rotated.blob], `${base}_rot90.${ext}`, { type: `image/${targetImgFormat}` });
+      setSelectedImageFile(nextFile);
+      setResizeWidth(String(rotated.width));
+      setResizeHeight(String(rotated.height));
+      setCompressionStats({
+        filename: nextFile.name,
+        originalSize: selectedImageFile.size,
+        compressedSize: rotated.blob.size,
+        width: rotated.width,
+        height: rotated.height,
+        blob: rotated.blob,
+      });
+      onToast('success', `Rotated 90° (${rotated.width}×${rotated.height}).`);
+    } catch (err: any) {
+      onToast('error', err?.message || 'Image rotation failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEnhanceScanContrast = async () => {
+    if (!selectedImageFile) return;
+    setBusy(true);
+    try {
+      const enhanced = await enhanceDocumentScanImage(selectedImageFile, { contrastBoost: 1.45, threshold: true });
+      const base = selectedImageFile.name.replace(/\.[^/.]+$/, '');
+      setCompressionStats({
+        filename: `${base}_enhanced_scan.jpg`,
+        originalSize: enhanced.originalSize,
+        compressedSize: enhanced.processedSize,
+        width: enhanced.width,
+        height: enhanced.height,
+        blob: enhanced.blob,
+      });
+      onToast('success', 'Applied B&W high-contrast document scan enhancement.');
+    } catch (err: any) {
+      onToast('error', err?.message || 'Scan enhancement failed');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -506,7 +614,7 @@ export const OcrImageStudioScreen: React.FC<{
             accept="image/png,image/jpeg,image/webp"
             className="hidden"
             onChange={(e) => {
-              void handleOptimizeImage(e.target.files?.[0]);
+              void handlePickImageForLab(e.target.files?.[0]);
               e.target.value = '';
             }}
           />
@@ -521,9 +629,9 @@ export const OcrImageStudioScreen: React.FC<{
             }}
           />
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-              <Minimize2 className="w-4 h-4 text-emerald-400" /> Compress &amp; Convert Image
+          <div className="glass-card rounded-2xl p-3.5 space-y-3">
+            <h3 className="text-xs font-semibold flex items-center gap-1.5">
+              <Minimize2 className="w-4 h-4 text-emerald-400" /> Resize, Compress &amp; Convert Image
             </h3>
             <div className="grid grid-cols-3 gap-1.5">
               {(['jpeg', 'png', 'webp'] as const).map((fmt) => (
@@ -531,17 +639,15 @@ export const OcrImageStudioScreen: React.FC<{
                   key={fmt}
                   type="button"
                   onClick={() => setTargetImgFormat(fmt)}
-                  className={`py-2 rounded-lg text-xs font-semibold uppercase border ${
-                    targetImgFormat === fmt
-                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
+                  className={`min-h-[40px] py-2 rounded-xl text-xs font-semibold uppercase transition-all ${
+                    targetImgFormat === fmt ? 'glass-pill-active' : 'glass-pill'
                   }`}
                 >
                   {fmt}
                 </button>
               ))}
             </div>
-            <div className="space-y-1 text-xs text-slate-300">
+            <div className="space-y-1 text-xs text-[var(--text-secondary)]">
               <div className="flex justify-between">
                 <span>Quality: {Math.round(compressQuality * 100)}%</span>
                 <span>Max dimension: {maxDim}px</span>
@@ -571,10 +677,87 @@ export const OcrImageStudioScreen: React.FC<{
               type="button"
               disabled={busy}
               onClick={() => imgInputRef.current?.click()}
-              className="w-full h-10 rounded-xl bg-emerald-600 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+              className="w-full min-h-[44px] rounded-xl glass-btn-primary text-xs flex items-center justify-center gap-1.5"
             >
-              <Repeat className="w-4 h-4" /> Pick Image to Compress / Convert
+              <Repeat className="w-4 h-4" /> Pick Image to Resize / Compress / Convert
             </button>
+
+            {selectedImageFile && (
+              <div className="glass-crystal rounded-xl p-3 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold truncate">{selectedImageFile.name}</span>
+                  {naturalDims && (
+                    <span className="text-[10px] text-sky-400 font-mono-code shrink-0">
+                      Original: {naturalDims.width}×{naturalDims.height}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="img-resize-w" className="block text-[10px] text-[var(--text-secondary)] mb-1">
+                      Width (px)
+                    </label>
+                    <input
+                      id="img-resize-w"
+                      type="number"
+                      min={16}
+                      max={4096}
+                      value={resizeWidth}
+                      onChange={(e) => setResizeWidth(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg glass-input text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="img-resize-h" className="block text-[10px] text-[var(--text-secondary)] mb-1">
+                      Height (px)
+                    </label>
+                    <input
+                      id="img-resize-h"
+                      type="number"
+                      min={16}
+                      max={4096}
+                      value={resizeHeight}
+                      onChange={(e) => setResizeHeight(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg glass-input text-xs"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-[11px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lockAspectRatio}
+                    onChange={(e) => setLockAspectRatio(e.target.checked)}
+                  />
+                  <span>Lock aspect ratio</span>
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleCustomResize()}
+                    className="min-h-[38px] rounded-xl glass-btn-secondary text-[11px]"
+                  >
+                    Apply Resize
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleRotateSelectedImage()}
+                    className="min-h-[38px] rounded-xl glass-btn-secondary text-[11px]"
+                  >
+                    Rotate 90°
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleEnhanceScanContrast()}
+                    className="min-h-[38px] rounded-xl glass-btn-secondary text-[11px]"
+                  >
+                    Scan Boost
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {compressionStats && (

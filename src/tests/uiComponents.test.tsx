@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MobileLayout } from '../components/MobileLayout';
 import { AdminScreen } from '../screens/AdminScreen';
 import { AuthScreen } from '../screens/AuthScreen';
+import { LibraryScreen } from '../screens/LibraryScreen';
 import { WorkspacesScreen } from '../screens/WorkspacesScreen';
 import { apiClient, ApiError } from '../services/apiClient';
 import { AuthSessionMeta } from '../types';
@@ -122,25 +123,27 @@ describe('Mobile React UI Components & Security Guards', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('renders MobileLayout 5-tab navigation (Home, Convert, PDF, Docs, Profile) and handles tab & back callbacks', () => {
+  it('renders MobileLayout 5-tab navigation (Dashboard, Documents, Tools, Workspace, Profile), drawer, and back callbacks', () => {
     const onSelectTab = vi.fn();
+    const onOpenSubView = vi.fn();
     const onBack = vi.fn();
     const onOpenNotifications = vi.fn();
 
     const { rerender } = render(
       <MobileLayout
-        activeTab="pdf"
+        activeTab="documents"
         subView="none"
-        title="PDF Studio"
+        title="Documents & Projects"
         isOnline
         unreadNotifications={3}
         toast={null}
         onDismissToast={vi.fn()}
         onSelectTab={onSelectTab}
+        onOpenSubView={onOpenSubView}
         onBack={onBack}
         onOpenNotifications={onOpenNotifications}
       >
-        <div>PDF Workspace</div>
+        <div>Vault Files</div>
       </MobileLayout>
     );
 
@@ -148,19 +151,25 @@ describe('Mobile React UI Components & Security Guards', () => {
     const navButtons = nav.querySelectorAll('button');
     expect(navButtons).toHaveLength(5);
     expect(Array.from(navButtons).map((b) => b.textContent?.trim())).toEqual([
-      'Home',
-      'Convert',
-      'PDF',
-      'Docs',
+      'Dashboard',
+      'Documents',
+      'Tools',
+      'Workspace',
       'Profile',
     ]);
 
-    expect(screen.getByRole('button', { name: 'PDF' }).getAttribute('aria-current')).toBe('page');
-    fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
-    expect(onSelectTab).toHaveBeenCalledWith('convert');
+    expect(screen.getByRole('button', { name: 'Documents' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+    expect(onSelectTab).toHaveBeenCalledWith('tools');
 
     fireEvent.click(screen.getByRole('button', { name: /Notifications \(3 unread\)/i }));
     expect(onOpenNotifications).toHaveBeenCalledTimes(1);
+
+    // Open slide-over navigation drawer and open PDF Studio
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'PDF Studio' }));
+    expect(onOpenSubView).toHaveBeenCalledWith('pdf_studio');
 
     rerender(
       <MobileLayout
@@ -172,6 +181,7 @@ describe('Mobile React UI Components & Security Guards', () => {
         toast={null}
         onDismissToast={vi.fn()}
         onSelectTab={onSelectTab}
+        onOpenSubView={onOpenSubView}
         onBack={onBack}
         onOpenNotifications={onOpenNotifications}
       >
@@ -283,5 +293,88 @@ describe('Mobile React UI Components & Security Guards', () => {
     // Viewer role must not render Share or Unshare buttons
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Unshare/i })).toBeNull();
+  });
+
+  it('renders LibraryScreen sort, grid/list toggle, inline rename, and multi-select actions', async () => {
+    const onToast = vi.fn();
+    vi.spyOn(apiClient, 'listDocuments').mockResolvedValue([
+      {
+        id: 'd-1',
+        org_id: 'org-1',
+        user_id: 'user-1',
+        filename: 'Zebra.pdf',
+        file_size: 2048,
+        mime_type: 'application/pdf',
+        format_type: 'pdf',
+        content_hash_sha256: 'hash1',
+        version: 1,
+        created_at: '2026-11-28T10:00:00Z',
+      },
+      {
+        id: 'd-2',
+        org_id: 'org-1',
+        user_id: 'user-1',
+        filename: 'Alpha.docx',
+        file_size: 4096,
+        mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        format_type: 'docx',
+        content_hash_sha256: 'hash2',
+        version: 1,
+        created_at: '2026-11-29T10:00:00Z',
+      },
+    ]);
+    vi.spyOn(apiClient, 'listProjects').mockResolvedValue([]);
+    const renameSpy = vi.spyOn(apiClient, 'renameDocument').mockResolvedValue({
+      id: 'd-1',
+      org_id: 'org-1',
+      user_id: 'user-1',
+      filename: 'Renamed_Zebra.pdf',
+      file_size: 2048,
+      mime_type: 'application/pdf',
+      format_type: 'pdf',
+      content_hash_sha256: 'hash1',
+      version: 1,
+      created_at: '2026-11-28T10:00:00Z',
+    });
+
+    render(
+      <LibraryScreen
+        onOpenInPdfStudio={vi.fn()}
+        onOpenInConversionStudio={vi.fn()}
+        onOpenInWordStudio={vi.fn()}
+        onOpenInSlidesStudio={vi.fn()}
+        onOpenInSheetsStudio={vi.fn()}
+        onOpenProjectInWordStudio={vi.fn()}
+        onOpenProjectInSlidesStudio={vi.fn()}
+        onOpenProjectInSheetsStudio={vi.fn()}
+        onToast={onToast}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Alpha.docx')).toBeTruthy();
+      expect(screen.getByText('Zebra.pdf')).toBeTruthy();
+    });
+
+    // Grid toggle & sort control
+    fireEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+    expect(screen.getByRole('button', { name: 'Grid view' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('Sort documents by'), { target: { value: 'name_asc' } });
+
+    // Inline document rename
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Zebra.pdf' }));
+    fireEvent.change(screen.getByLabelText('Rename Zebra.pdf'), { target: { value: 'Renamed_Zebra.pdf' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save document name' }));
+
+    await waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith('d-1', 'Renamed_Zebra.pdf');
+      expect(screen.getByText('Renamed_Zebra.pdf')).toBeTruthy();
+    });
+
+    // Multi-selection mode
+    fireEvent.click(screen.getByRole('button', { name: /Select/i }));
+    fireEvent.click(screen.getByText('Alpha.docx'));
+    expect(screen.getByText('1 selected')).toBeTruthy();
   });
 });
