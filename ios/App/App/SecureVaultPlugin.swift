@@ -111,8 +111,8 @@ public class SecureVaultPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func getSecurityInfo(_ call: CAPPluginCall) {
         call.resolve([
             "storageBackend": "ios_keychain",
-            "hardwareBacked": true,
-            "securityLevel": "after_first_unlock_this_device_only",
+            "hardwareBacked": false,
+            "securityLevel": "keychain_data_protection_this_device_only",
         ])
     }
 }

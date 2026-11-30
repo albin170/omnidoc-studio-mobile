@@ -30,9 +30,13 @@ const ALLOWED_DEEP_LINK_HOSTS = new Set([
   'docs',
   'library',
   'documents',
+  'tools',
+  'workspace',
+  'workspaces',
   'pdf',
   'pdf_studio',
   'convert',
+  'conversion',
   'conversion_studio',
   'word',
   'word_studio',
@@ -44,7 +48,6 @@ const ALLOWED_DEEP_LINK_HOSTS = new Set([
   'ocr_studio',
   'studios',
   'studios_hub',
-  'workspaces',
   'project',
   'projects',
   'history',
@@ -55,12 +58,17 @@ const ALLOWED_DEEP_LINK_HOSTS = new Set([
   'ai_assistant',
 ]);
 
+const ALLOWED_HTTPS_APP_LINK_HOSTS = new Set([
+  'omnidoc-studio-jet.vercel.app',
+  'omnidoc-studio-mobile.vercel.app',
+]);
+
 const SENSITIVE_DEEP_LINK_PARAMS = new Set(['access_token', 'token', 'jwt', 'refresh_token', 'secret']);
 
 /**
- * Parses verified HTTPS App Links (`https://omnidoc-studio-jet.vercel.app/mobile/...`)
- * and `omnidoc://` deep links against a strict route allowlist.
- * Rejects any deep link carrying reusable tokens/JWTs in query or hash fragments.
+ * Parses verified HTTPS App Links (`https://omnidoc-studio-jet.vercel.app/mobile/...` or
+ * `https://omnidoc-studio-mobile.vercel.app/mobile/...`) and `omnidoc://` deep links against
+ * a strict route allowlist. Rejects any deep link carrying reusable tokens/JWTs.
  */
 export function parseDeepLinkUrl(rawUrl: string): DeepLinkEvent | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
@@ -74,7 +82,7 @@ export function parseDeepLinkUrl(rawUrl: string): DeepLinkEvent | null {
     const redirectUri = trimmed.split('?')[0].split('#')[0];
 
     if (scheme === 'https') {
-      if (parsed.hostname.toLowerCase() !== 'omnidoc-studio-jet.vercel.app') {
+      if (!ALLOWED_HTTPS_APP_LINK_HOSTS.has(parsed.hostname.toLowerCase())) {
         return null;
       }
       if (!parsed.pathname.toLowerCase().startsWith('/mobile')) {
@@ -82,7 +90,7 @@ export function parseDeepLinkUrl(rawUrl: string): DeepLinkEvent | null {
       }
       const subPath = parsed.pathname.slice('/mobile'.length).replace(/^\/+/, '');
       const segments = subPath.split('/').filter(Boolean);
-      host = (segments[0] || 'home').toLowerCase();
+      host = (segments[0] || 'dashboard').toLowerCase();
       path = segments.length > 1 ? `/${segments.slice(1).join('/')}` : '/';
     } else if (scheme === 'omnidoc') {
       host = parsed.hostname.toLowerCase();

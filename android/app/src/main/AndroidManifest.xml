@@ -32,6 +32,10 @@
                     android:scheme="https"
                     android:host="omnidoc-studio-jet.vercel.app"
                     android:pathPrefix="/mobile" />
+                <data
+                    android:scheme="https"
+                    android:host="omnidoc-studio-mobile.vercel.app"
+                    android:pathPrefix="/mobile" />
             </intent-filter>
 
             <intent-filter android:autoVerify="false">
