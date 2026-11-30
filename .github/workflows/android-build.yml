@@ -84,9 +84,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: android-compile-and-unit-test
-    env:
-      ANDROID_USER_HOME: ${{ runner.temp }}/android-user
-      ANDROID_AVD_HOME: ${{ runner.temp }}/android-user/avd
     steps:
       - name: Checkout mobile repository
         uses: actions/checkout@v4
@@ -121,6 +118,8 @@ jobs:
 
       - name: Provision Android SDK 34 image and create KVM AVD
         run: |
+          export ANDROID_USER_HOME="${RUNNER_TEMP}/android-user"
+          export ANDROID_AVD_HOME="${ANDROID_USER_HOME}/avd"
           mkdir -p "${ANDROID_AVD_HOME}"
           touch "${ANDROID_USER_HOME}/repositories.cfg"
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
@@ -131,6 +130,8 @@ jobs:
 
       - name: Boot headless KVM emulator and run instrumented Android tests
         run: |
+          export ANDROID_USER_HOME="${RUNNER_TEMP}/android-user"
+          export ANDROID_AVD_HOME="${ANDROID_USER_HOME}/avd"
           export QT_QPA_PLATFORM=offscreen
           export PATH="${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${PATH}"
           adb start-server
