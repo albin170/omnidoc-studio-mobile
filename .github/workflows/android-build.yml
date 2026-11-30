@@ -84,6 +84,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: android-compile-and-unit-test
+    env:
+      ANDROID_USER_HOME: ${{ runner.temp }}/android-user
+      ANDROID_AVD_HOME: ${{ runner.temp }}/android-user/avd
     steps:
       - name: Checkout mobile repository
         uses: actions/checkout@v4
@@ -118,11 +121,13 @@ jobs:
 
       - name: Provision Android SDK 34 image and create KVM AVD
         run: |
-          mkdir -p "$HOME/.android/avd"
-          touch "$HOME/.android/repositories.cfg"
+          mkdir -p "${ANDROID_AVD_HOME}"
+          touch "${ANDROID_USER_HOME}/repositories.cfg"
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
-          echo "no" | "${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager" --verbose create avd --force --name "omnidoc_api34" --package "system-images;android-34;google_apis;x86_64" --tag "google_apis" --abi "x86_64"
+          echo "no" | "${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager" --verbose create avd --force --name "omnidoc_api34" --package "system-images;android-34;google_apis;x86_64" --tag "google_apis" --abi "x86_64" --path "${ANDROID_AVD_HOME}/omnidoc_api34.avd"
+          ls -la "${ANDROID_AVD_HOME}"
+          "${ANDROID_HOME}/emulator/emulator" -list-avds
 
       - name: Boot headless KVM emulator and run instrumented Android tests
         run: |
