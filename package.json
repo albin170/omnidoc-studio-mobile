@@ -1,7 +1,7 @@
 {
   "name": "omnidoc-studio-mobile",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "description": "OmniDoc Studio Mobile — Independent Capacitor + React + TypeScript Android & iOS application sharing the OmniDoc Studio FastAPI backend.",
   "scripts": {

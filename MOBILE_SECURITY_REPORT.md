@@ -1,6 +1,6 @@
 # OmniDoc Studio Mobile — Security Audit & Hardening Report
 
-**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.1.0`, `versionCode: 2`)  
+**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.3.0`, `versionCode: 4`)  
 **Shared Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio`
 
 ---

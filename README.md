@@ -1,12 +1,12 @@
 # OmniDoc Studio Mobile
 
-Independent Android application (`v2.1.0`, `versionCode: 2`, App ID `studio.omnidoc.mobile`) for **OmniDoc Studio**, built with **React 19**, **TypeScript**, **Tailwind CSS v4**, **Capacitor 7**, and **Android Studio / Gradle**.
+Independent Android, Capacitor iOS & Mobile PWA application (`v2.3.0`, `versionCode: 4`, App ID `studio.omnidoc.mobile`) for **OmniDoc Studio**, built with **React 19**, **TypeScript**, **Tailwind CSS v4**, **Capacitor 7**, and **Android Studio / Gradle**.
 
 It connects directly to the shared **OmniDoc Studio FastAPI backend**, sharing the same PostgreSQL database, Supabase/S3 storage, user accounts, consents, workspaces, roles, permissions, plan entitlements, and audit trail.
 
 ---
 
-## Key Capabilities (`v2.1.0`)
+## Key Capabilities (`v2.3.0`)
 
 1. **Dashboard** — Shared storage quota gauge, document/job counters, plan tier badge, announcements, maintenance banner, and studio quick launchers.
 2. **Document Library** — Search/filter vault files, sliced-hash duplicate detection with progress tracking & magic-byte validation, Digital Twin inspection, AI RAG indexing, encrypted per-user offline caching (WebCrypto AES-GCM + TTL), Cloud Projects versioning/rename, and 384 KB chunked native save/share (`Documents/OmniDoc/`).

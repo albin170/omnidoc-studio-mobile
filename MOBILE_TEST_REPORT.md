@@ -1,17 +1,17 @@
 # OmniDoc Studio Mobile — Testing & Verification Report
 
-**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.1.0`, `versionCode: 2`)  
+**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.3.0`, `versionCode: 4`)  
 **Shared Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio`
 
 ---
 
-## 1. Automated Verification Summary
+## 1. Automated Verification Summary (`v2.3.0`)
 
 | Suite / Artifact | Command | Scope | Observed Result |
 | :--- | :--- | :--- | :--- |
 | TypeScript Check | `npm run typecheck` (`tsc --noEmit`) | Strict type checking across `src/` | **PASS** (0 errors) |
-| ESLint Check | `npm run lint` (`eslint src`) | ESLint 9 + `typescript-eslint` across `src/` | **PASS** (0 errors; 217 `@typescript-eslint/no-explicit-any` warnings) |
-| Vitest Unit, Engine & UI Suite | `npm test` (`vitest run`) | 4 test files (`authAndSecurity`, `documentsAndNetwork`, `studiosEngines`, `uiComponents`) | **PASS (31/31 tests across 4 files)** |
+| ESLint Check | `npm run lint` (`eslint src`) | ESLint 9 + `typescript-eslint` across `src/` | **PASS** (0 errors) |
+| Vitest Unit, Engine & UI Suite | `npm test` (`vitest run`) | 4 test files (`authAndSecurity`, `documentsAndNetwork`, `studiosEngines`, `uiComponents`) | **PASS (35/35 tests across 4 files)** |
 | Production Web Bundle | `npm run build` (`tsc -b && vite build`) | 1,932 modules + local `pdf.worker.min-B5Yc7dP4.mjs` (`1,327.59 kB`) | **PASS** |
 | Dependency Security Audit | `npm audit --omit=dev` (and `npm audit`) | Full npm production/dev dependency trees | **PASS (0 vulnerabilities)** |
 | Live FastAPI Backend E2E | `npm run e2e:backend` (`node scripts/run-backend-e2e.mjs`) | Real `omnidoc-studio` FastAPI uvicorn backend on port `18089` | **PASS (16/16 checks)** |

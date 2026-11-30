@@ -1,5 +1,21 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.3.0] — Website-Matched UI/UX, 5-Tab Navigation, Interactive PDF Text Editing & CI/Link Verification (`versionCode: 4`)
+
+### Website-Matched Design System & Mobile-First Navigation
+- Added centralized design tokens (`src/theme/designTokens.ts`) and website-matched glassmorphism styles (`src/index.css`: Obsidian `#080D18` + `#101A2C`, Electric Azure `#2563EB`/`#3B82F6`/`#38BDF8`, Selective Crimson `#FF3366`/`#EF4444`, `Space Grotesk` display + `Inter` + `IBM Plex Mono`, Dark/Light/System theme selector, and folded-prism `OmniDocLogo`).
+- Reorganized primary bottom navigation (`MobileLayout.tsx`, `src/App.tsx`) into **`Dashboard` | `Documents` | `Tools` | `Workspace` | `Profile`** plus a slide-over Navigation Drawer, Escape/Android back-button layering, and verified HTTPS App Links (`omnidoc-studio-jet.vercel.app` & `omnidoc-studio-mobile.vercel.app`).
+
+### Studio, Document Library & Shared Backend Enhancements
+- **Document Library (`LibraryScreen.tsx` + `PATCH /api/v1/documents/{id}`):** Added 5 sort options, List/Grid toggle, inline cloud document rename, and multi-select batch Download/Share/Delete.
+- **Interactive PDF Text Editing (`PdfStudioScreen.tsx` + `pdfService.ts`):** Added `extractPageTextItems()` and `applyPdfModifications()` allowing per-span text editing/deletion with underlying PDF content-stream scrubbing.
+- **Image Studio (`OcrImageStudioScreen.tsx` + `imageEngine.ts`):** Added custom width/height resize with aspect ratio lock, 90° rotation, and high-contrast B&W document scan enhancement.
+
+### Security, Links & CI/CD Fixes
+- Corrected `ios/App/App/SecureVaultPlugin.swift` to return `hardwareBacked: false` for `kSecClassGenericPassword` Keychain items (avoiding false Secure Enclave claims).
+- Served `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` directly with `Content-Type: application/json; charset=utf-8` on both `omnidoc-studio-jet.vercel.app` and `omnidoc-studio-mobile.vercel.app`.
+- Fixed `.github/workflows/android-build.yml` emulator job to use KVM-accelerated `ubuntu-latest` (`x86_64`, API 34) + release signing verification, fixed `.github/workflows/release-ios.yml` (`-destination 'generic/platform=iOS Simulator'`, IPA upload & optional TestFlight), and fixed `.github/workflows/release-android.yml` `signingCertificateSha256` extraction and dynamic SDK parsing.
+
 ## [2.2.0] — Android R8 Release, iOS Platform & GitHub Release Automation (`versionCode: 3`)
 
 ### Android Production Build & R8 Minification
