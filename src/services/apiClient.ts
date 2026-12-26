@@ -1698,6 +1698,219 @@ export class OmniDocMobileApiClient {
   public async markWorkspaceMessagesRead(workspaceId: string, signal?: AbortSignal): Promise<any> {
     return this.requestJson(`/workspaces/${encodeURIComponent(workspaceId)}/messages/read`, { method: 'POST' }, { signal });
   }
+
+  // --- PDF AES-256 Encryption Tool ---
+  public async protectPdf(
+    file: File,
+    userPassword: string,
+    ownerPassword?: string,
+    signal?: AbortSignal
+  ): Promise<Blob> {
+    const token = this.token || (await secureStorage.getToken());
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('user_password', userPassword);
+    if (ownerPassword && ownerPassword.trim()) {
+      form.append('owner_password', ownerPassword.trim());
+    }
+
+    const res = await fetch(`${this.getBaseUrl()}/tools/pdf/protect`, {
+      method: 'POST',
+      headers,
+      body: form,
+      signal,
+    });
+    if (res.status === 401) {
+      this.token = null;
+      await secureStorage.clearAll();
+      this.onSessionExpired?.('Session expired. Please sign in again.');
+      throw new ApiError('Unauthorized', 401);
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(extractApiErrorMessage(err, res.status, 'PDF encryption failed'), res.status, err);
+    }
+    return await res.blob();
+  }
+
+  // --- Google OAuth 2.0 ---
+  public async getGoogleAuthStatus(signal?: AbortSignal): Promise<{ enabled: boolean }> {
+    const res = await this.requestJson('/auth/google/status', {}, { skipAuth: true, signal });
+    const obj = assertRecord(res, 'googleAuthStatus');
+    return { enabled: Boolean(obj.enabled) };
+  }
+
+  public async startGoogleOAuth(
+    portal: 'user' | 'admin' = 'user',
+    signal?: AbortSignal
+  ): Promise<{ authorization_url: string }> {
+    const res = await this.requestJson(
+      `/auth/google/start?portal=${encodeURIComponent(portal)}`,
+      {},
+      { skipAuth: true, signal }
+    );
+    return assertRecord(res, 'googleAuthStart') as { authorization_url: string };
+  }
+
+  // --- Document Restore ---
+  public async restoreDocument(documentId: string, signal?: AbortSignal): Promise<BackendDocument> {
+    return this.runDedupedMutation(`POST:/documents/${documentId}/restore`, async () => {
+      const res = await this.requestJson(
+        `/documents/${encodeURIComponent(documentId)}/restore`,
+        { method: 'POST' },
+        { signal }
+      );
+      return assertRecord(res, 'restoreDocument') as unknown as BackendDocument;
+    });
+  }
+
+  // --- Presentation Templates (Admin-Managed + User) ---
+  public async listTemplates(
+    params?: { scope?: 'all' | 'admin' | 'mine'; category?: string; featured?: boolean },
+    signal?: AbortSignal
+  ): Promise<any[]> {
+    const qs = new URLSearchParams();
+    if (params?.scope) qs.set('scope', params.scope);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.featured !== undefined) qs.set('featured', String(params.featured));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await this.requestJson(`/templates${suffix}`, {}, { signal });
+    return assertArray(res, 'listTemplates');
+  }
+
+  public async listAdminTemplates(signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson('/templates/admin/all', {}, { signal });
+    return assertArray(res, 'listAdminTemplates');
+  }
+
+  public async createTemplate(
+    payload: {
+      name: string;
+      description?: string;
+      category?: string;
+      content_json: string;
+      owner_type?: 'admin' | 'user';
+      is_published?: boolean;
+      is_featured?: boolean;
+    },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.runDedupedMutation(`POST:/templates:${computePayloadDigest(payload)}`, async () => {
+      const res = await this.requestJson(
+        '/templates',
+        { method: 'POST', body: JSON.stringify(payload) },
+        { signal }
+      );
+      return assertRecord(res, 'createTemplate');
+    });
+  }
+
+  public async publishTemplate(templateId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(`/templates/${encodeURIComponent(templateId)}/publish`, { method: 'POST' }, { signal });
+  }
+
+  public async unpublishTemplate(templateId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(`/templates/${encodeURIComponent(templateId)}/unpublish`, { method: 'POST' }, { signal });
+  }
+
+  public async deleteTemplate(templateId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(`/templates/${encodeURIComponent(templateId)}`, { method: 'DELETE' }, { signal });
+  }
+
+  // --- Unified Mobile Release Manager & Manifest API ---
+  public async getMobileReleaseManifest(
+    params?: { appId?: string; channel?: 'play_store' | 'direct_apk'; track?: string; currentVersionCode?: number },
+    signal?: AbortSignal
+  ): Promise<any> {
+    const qs = new URLSearchParams();
+    if (params?.appId) qs.set('app_id', params.appId);
+    if (params?.channel) qs.set('channel', params.channel);
+    if (params?.track) qs.set('track', params.track);
+    if (params?.currentVersionCode !== undefined) {
+      qs.set('current_version_code', String(params.currentVersionCode));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson(`/mobile-releases/manifest${suffix}`, {}, { skipAuth: true, signal });
+  }
+
+  public async reportMobileReleaseEvent(
+    payload: {
+      release_id?: string | null;
+      event_type: string;
+      channel?: string;
+      from_version_code?: number;
+      to_version_code?: number;
+      device_info?: string;
+      error_message?: string;
+    },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      '/mobile-releases/events',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { skipAuth: !this.token, signal }
+    );
+  }
+
+  public async listAdminMobileReleases(signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson('/mobile-releases/admin/list', {}, { signal });
+    return assertArray(res, 'listAdminMobileReleases');
+  }
+
+  public async createAdminMobileRelease(payload: Record<string, any>, signal?: AbortSignal): Promise<any> {
+    const res = await this.requestJson(
+      '/mobile-releases/admin',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { signal }
+    );
+    return assertRecord(res, 'createAdminMobileRelease');
+  }
+
+  public async uploadAdminMobileReleaseArtifact(
+    releaseId: string,
+    artifactType: 'apk' | 'aab',
+    file: File,
+    signal?: AbortSignal
+  ): Promise<any> {
+    const token = this.token || (await secureStorage.getToken());
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const form = new FormData();
+    form.append('artifact_type', artifactType);
+    form.append('file', file, file.name);
+
+    const res = await fetch(
+      `${this.getBaseUrl()}/mobile-releases/admin/${encodeURIComponent(releaseId)}/upload`,
+      { method: 'POST', headers, body: form, signal }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(extractApiErrorMessage(err, res.status, 'Artifact upload failed'), res.status, err);
+    }
+    return await res.json();
+  }
+
+  public async updateAdminMobileReleaseStatus(
+    releaseId: string,
+    action: 'publish' | 'unpublish' | 'disable',
+    signal?: AbortSignal
+  ): Promise<any> {
+    const res = await this.requestJson(
+      `/mobile-releases/admin/${encodeURIComponent(releaseId)}/${action}`,
+      { method: 'POST' },
+      { signal }
+    );
+    return assertRecord(res, `mobileRelease.${action}`);
+  }
+
+  public async listAdminMobileReleaseEvents(limit = 50, signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson(`/mobile-releases/admin/events?limit=${limit}`, {}, { signal });
+    return assertArray(res, 'listAdminMobileReleaseEvents');
+  }
 }
 
 export const apiClient = new OmniDocMobileApiClient();

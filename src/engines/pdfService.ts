@@ -596,6 +596,130 @@ export async function imagesToPdf(
   return await pdfDoc.save();
 }
 
+export function parsePageSpec(spec: string, totalPages: number): number[] {
+  const cleaned = spec.trim();
+  if (!cleaned) {
+    throw new Error('Enter at least one page number or range (e.g. 1,3,5-7).');
+  }
+  const indices: number[] = [];
+  const seen = new Set<number>();
+  for (const part of cleaned.split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+    const rangeMatch = token.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (rangeMatch) {
+      const start = Number.parseInt(rangeMatch[1], 10);
+      const end = Number.parseInt(rangeMatch[2], 10);
+      if (start < 1 || end < 1 || start > end || end > totalPages) {
+        throw new Error(`Invalid range "${token}". Document has ${totalPages} page(s).`);
+      }
+      for (let p = start; p <= end; p += 1) {
+        if (!seen.has(p - 1)) {
+          seen.add(p - 1);
+          indices.push(p - 1);
+        }
+      }
+    } else if (/^\d+$/.test(token)) {
+      const p = Number.parseInt(token, 10);
+      if (p < 1 || p > totalPages) {
+        throw new Error(`Page ${p} is out of range (1–${totalPages}).`);
+      }
+      if (!seen.has(p - 1)) {
+        seen.add(p - 1);
+        indices.push(p - 1);
+      }
+    } else {
+      throw new Error(`Invalid page token "${token}". Use format like 1,3,5-7.`);
+    }
+  }
+  if (indices.length === 0) {
+    throw new Error('No valid pages specified.');
+  }
+  return indices;
+}
+
+export async function extractPdfPages(
+  pdfBytes: ArrayBuffer | Uint8Array,
+  pageSpec: string
+): Promise<Uint8Array> {
+  const srcDoc = await PDFDocument.load(toSafeUint8Array(pdfBytes), { ignoreEncryption: true });
+  const indices = parsePageSpec(pageSpec, srcDoc.getPageCount());
+  const outDoc = await PDFDocument.create();
+  const copied = await outDoc.copyPages(srcDoc, indices);
+  copied.forEach((p) => outDoc.addPage(p));
+  return await outDoc.save();
+}
+
+export async function addWatermarkToPdf(
+  pdfBytes: ArrayBuffer | Uint8Array,
+  text: string,
+  options?: { opacity?: number; fontSize?: number; angleDeg?: number; colorHex?: string }
+): Promise<Uint8Array> {
+  const cleanText = text.trim();
+  if (!cleanText) {
+    throw new Error('Watermark text cannot be empty.');
+  }
+  const pdfDoc = await PDFDocument.load(toSafeUint8Array(pdfBytes), { ignoreEncryption: true });
+  const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const opacity = Math.min(1, Math.max(0.05, options?.opacity ?? 0.22));
+  const angleDeg = options?.angleDeg ?? 35;
+  const color = hexToRgb(options?.colorHex ?? '#64748B');
+
+  for (const page of pdfDoc.getPages()) {
+    const { width, height } = page.getSize();
+    const fontSize = options?.fontSize ?? Math.max(20, Math.min(54, Math.round(width / 11)));
+    const textWidth = font.widthOfTextAtSize(cleanText, fontSize);
+    page.drawText(cleanText, {
+      x: Math.max(16, (width - textWidth * Math.cos((angleDeg * Math.PI) / 180)) / 2),
+      y: height / 2 - fontSize / 2,
+      size: fontSize,
+      font,
+      color,
+      opacity,
+      rotate: degrees(angleDeg),
+    });
+  }
+  return await pdfDoc.save();
+}
+
+export async function addPageNumbersToPdf(
+  pdfBytes: ArrayBuffer | Uint8Array,
+  options?: {
+    position?: 'bottom-center' | 'bottom-right' | 'top-right';
+    format?: 'Page X of Y' | 'X / Y' | 'X';
+    fontSize?: number;
+    colorHex?: string;
+  }
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.load(toSafeUint8Array(pdfBytes), { ignoreEncryption: true });
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const pages = pdfDoc.getPages();
+  const total = pages.length;
+  const position = options?.position ?? 'bottom-center';
+  const format = options?.format ?? 'Page X of Y';
+  const fontSize = options?.fontSize ?? 10;
+  const color = hexToRgb(options?.colorHex ?? '#334155');
+
+  pages.forEach((page, idx) => {
+    const { width, height } = page.getSize();
+    const num = idx + 1;
+    const label =
+      format === 'X' ? `${num}` : format === 'X / Y' ? `${num} / ${total}` : `Page ${num} of ${total}`;
+    const textWidth = font.widthOfTextAtSize(label, fontSize);
+    let x = (width - textWidth) / 2;
+    let y = 18;
+    if (position === 'bottom-right') {
+      x = width - textWidth - 24;
+      y = 18;
+    } else if (position === 'top-right') {
+      x = width - textWidth - 24;
+      y = height - 24;
+    }
+    page.drawText(label, { x, y, size: fontSize, font, color });
+  });
+  return await pdfDoc.save();
+}
+
 export async function verifyPdfIntegrity(
   pdfBytes: ArrayBuffer | Uint8Array
 ): Promise<{ valid: boolean; pageCount: number; sizeBytes: number; error?: string }> {

@@ -1,37 +1,35 @@
 # OmniDoc Studio Mobile — Testing & Verification Report
 
-**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.3.0`, `versionCode: 4`)  
+**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.4.0`, `versionCode: 7`)  
 **Shared Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio`
 
 ---
 
-## 1. Automated Verification Summary (`v2.3.0`)
+## 1. Automated Verification Summary (`v2.4.0`)
 
 | Suite / Artifact | Command | Scope | Observed Result |
 | :--- | :--- | :--- | :--- |
 | TypeScript Check | `npm run typecheck` (`tsc --noEmit`) | Strict type checking across `src/` | **PASS** (0 errors) |
 | ESLint Check | `npm run lint` (`eslint src`) | ESLint 9 + `typescript-eslint` across `src/` | **PASS** (0 errors) |
-| Vitest Unit, Engine & UI Suite | `npm test` (`vitest run`) | 4 test files (`authAndSecurity`, `documentsAndNetwork`, `studiosEngines`, `uiComponents`) | **PASS (35/35 tests across 4 files)** |
-| Production Web Bundle | `npm run build` (`tsc -b && vite build`) | 1,932 modules + local `pdf.worker.min-B5Yc7dP4.mjs` (`1,327.59 kB`) | **PASS** |
-| Dependency Security Audit | `npm audit --omit=dev` (and `npm audit`) | Full npm production/dev dependency trees | **PASS (0 vulnerabilities)** |
-| Live FastAPI Backend E2E | `npm run e2e:backend` (`node scripts/run-backend-e2e.mjs`) | Real `omnidoc-studio` FastAPI uvicorn backend on port `18089` | **PASS (16/16 checks)** |
-| Backend Auth & Consent Pytest | `pytest tests/test_ai_consent_and_mobile_code.py tests/test_auth_and_isolation.py tests/test_auth_regression_suite.py -v` | AI consent registration (`True`/`False`), mandatory Terms/Privacy `422`, mobile auth code exchange/replay/redirect, org isolation | **PASS (4/4)** |
-| Backend PG/Storage Pytest | `pytest tests/test_postgres_and_storage_integration.py tests/test_supabase_storage.py -v` | Portable async DB isolation (`TEST_DATABASE_URL` / SQLite fallback), consent history, project versioning, `StorageVaultService`, `SupabaseStorageAdapter` | **PASS (5/5)** |
-| Capacitor Android Sync | `npx cap sync android` | Syncs `dist/` assets & 9 Capacitor Android plugins | **PASS (`0.606s`)** |
-| Android JVM Unit Tests | `.\gradlew.bat --no-daemon testDebugUnitTest` | `ExampleUnitTest` (1) + `SecureVaultLogicTest` (3) | **PASS (4/4, 0 failures, 0 skipped)** |
-| Android Instrumented APK Build | `.\gradlew.bat --no-daemon assembleDebugAndroidTest` | `MainActivityInstrumentedTest` (2) + `ExampleInstrumentedTest` (1) packaged | **PASS (`app-debug-androidTest.apk`, `563,768` bytes)** |
-| Android Debug APK | `.\gradlew.bat --no-daemon assembleDebug` | `android/app/build/outputs/apk/debug/app-debug.apk` | **PASS (`8,208,368` bytes / `7.83 MB`)** |
-| Signed Android Release APK | `.\gradlew.bat --no-daemon assembleRelease` + `apksigner verify` | `android/app/build/outputs/apk/release/app-release.apk` | **PASS (`6,656,312` bytes / `6.35 MB`; `Verifies`, v1+v2 signed)** |
-| Signed Android App Bundle (AAB) | `.\gradlew.bat --no-daemon bundleRelease` + `jarsigner -verify` | `android/app/build/outputs/bundle/release/app-release.aab` | **PASS (`5,999,438` bytes / `5.72 MB`; `jar verified.`)** |
+| Vitest Unit, Engine & UI Suite | `npm test` (`vitest run`) | 6 test files (`appUpdate`, `authAndSecurity`, `documentsAndNetwork`, `layouts`, `studiosEngines`, `uiComponents`) | **PASS (49/49 tests across 6 files)** |
+| Production Mobile Web Bundle | `npm run build` (`tsc -b && vite build`) | 1,939 modules + local `pdf.worker.min-B5Yc7dP4.mjs` (`1,327.59 kB`) | **PASS (`18.02s`)** |
+| Production Web App Build | `npm run build` (`omnidoc-studio`) | 3,137 modules incl. `MobileReleaseManagerPanel.tsx` | **PASS (`5.29s`)** |
+| Dependency Security Audit | `npm audit --omit=dev` | Production dependency tree | **PASS (0 vulnerabilities)** |
+| Full Backend Pytest Suite | `python -m pytest -q` (`omnidoc-studio/backend`) | Auth, consent, RLS, tenant isolation, documents, workspaces, mobile releases | **PASS (162 passed, 8 warnings, 6m09s)** |
+| Capacitor Sync | `npx cap sync` | Syncs `dist/` assets & 9 Capacitor plugins (Android + iOS) | **PASS (`1.729s`)** |
+| Android JVM Unit Tests | `.\gradlew.bat --no-daemon testDebugUnitTest` | `ExampleUnitTest` (1) + `AppUpdaterLogicTest` (2) + `SecureVaultLogicTest` (3) | **PASS (6/6, 0 failures, 0 skipped)** |
+| Android Debug & AndroidTest Builds | `.\gradlew.bat --no-daemon assembleDebug assembleDebugAndroidTest` | Compiles `AppUpdaterPlugin` (`play:app-update:2.1.0`), debug APK & instrumentation APK | **PASS (`BUILD SUCCESSFUL in 5m58s`)** |
 
 ---
 
-## 2. Vitest Suite Breakdown (4 Files, 31/31 Passed)
+## 2. Vitest Suite Breakdown (6 Files, 49/49 Passed)
 
-1. **`src/tests/authAndSecurity.test.ts` (8 tests):** HTTPS URL enforcement & loopback rules, `SecureVault` session lifecycle, strict JWT structure & fail-closed `exp` validation, global `401` session wipe, automatic JWT rotation on `changePassword`, explicit `2026.1` AI consent opt-out/opt-in payloads, deep-link route allowlist & embedded-token rejection (`parseDeepLinkUrl`), and mutation deduplication / `renameProject`.
-2. **`src/tests/documentsAndNetwork.test.ts` (11 tests):** Magic-byte & structure validation (PDF `/Encrypt`, OLE2 `.doc`, spoofed containers, limits), exponential-backoff GET retry recovery (`503`), clean `ApiError` sanitization, streaming `downloadDocument` progress & exact byte reassembly, mid-stream/pre-abort `AbortSignal`, `401` abort wipe, distinct payload project update dedupe, sliced 64 KB SHA-256 upload fingerprint, encrypted per-user `offlineStore` isolation/TTL/tamper recovery, and 1 MB chunked native save/cancellation.
-3. **`src/tests/studiosEngines.test.ts` (7 tests):** PDF merge/split/rotate/delete/duplicate/insertBlank/reorder/compress/annotations/search, **genuine destructive PDF content-stream redaction (`status === 'Verified'`, `residualTextFound === false`, absent from PDF.js text & Latin-1 bytes)**, malformed XLSX/PPTX & 25 MB size caps with `@datalens-tech/xlsx` + `pptxgenjs`, `sanitizeHtml` XSS defenses & DOCX round-trip, spreadsheet formulas/sort/dedup, batch conversion/ZIP deduplication + magic-byte output validation (`validateConversionOutput`).
-4. **`src/tests/uiComponents.test.tsx` (5 tests):** `AuthScreen` tabs & default unchecked optional consents, `ConfirmDialog` accessibility (`role="alertdialog"`, `Escape`), `MobileLayout` 5-tab shell, **`AdminScreen` server `/admin/me` `403` block even with locally spoofed user role**, and **`WorkspacesScreen` role permissions & tab flows**.
+1. **`src/tests/appUpdate.test.tsx` (10 tests):** Semver comparison, trusted APK URL allowlist (GitHub Releases + signed backend `/api/v1/mobile-releases/.../download`), OTA bundle SHA-256 verification/abort, `/mobile-releases/manifest` optional & mandatory resolution, `UpdateModal` mandatory hide-`Later` enforcement, `MobileLayout` update banner, and `SettingsScreen` update card.
+2. **`src/tests/layouts.test.tsx` (3 tests):** Structurally distinct `MobileLayout` shells (`minimal`, `liquid_glass`, `professional`, `creative`), distinct `DashboardScreen` compositions, `LayoutSelectorCard` `localStorage` persistence, and Dark/Light theme coexistence.
+3. **`src/tests/authAndSecurity.test.ts` (10 tests):** HTTPS URL enforcement & loopback rules, `SecureVault` session lifecycle, strict JWT structure & fail-closed `exp` validation, global `401` session wipe, automatic JWT rotation on `changePassword`, explicit `2026.1` AI consent opt-out/opt-in payloads, deep-link route allowlist & embedded-token rejection (`parseDeepLinkUrl`), and mutation deduplication / `renameProject`.
+4. **`src/tests/documentsAndNetwork.test.ts` (11 tests):** Magic-byte & structure validation, retry recovery, `ApiError` sanitization, streaming `downloadDocument`, `AbortSignal`, `401` abort wipe, project update dedupe, sliced 64 KB SHA-256 upload fingerprint, encrypted per-user `offlineStore` isolation/TTL/tamper recovery, and chunked native save/cancellation.
+5. **`src/tests/studiosEngines.test.ts` (9 tests):** PDF merge/split/rotate/delete/duplicate/insertBlank/reorder/compress/annotations/search, `parsePageSpec`, `extractPdfPages`, `addWatermarkToPdf`, `addPageNumbersToPdf`, **genuine destructive PDF content-stream redaction**, malformed XLSX/PPTX & 25 MB size caps, `sanitizeHtml` & DOCX round-trip, spreadsheet formulas/sort/dedup, batch conversion/ZIP deduplication + magic-byte validation, and image resize math.
+6. **`src/tests/uiComponents.test.tsx` (6 tests):** `AuthScreen` tabs & consents, `ConfirmDialog` accessibility, `MobileLayout` 5-tab shell & drawer, **`AdminScreen` server `/admin/me` `403` guard & `Mobile Releases` tab**, `WorkspacesScreen` RBAC viewer guard, and `LibraryScreen` sort/grid/rename/multi-select.
 
 ---
 

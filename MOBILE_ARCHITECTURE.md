@@ -2,8 +2,8 @@
 
 **Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile`  
 **App ID:** `studio.omnidoc.mobile`  
-**Version:** `2.1.0` (`versionCode: 2`)  
-**Platform Stack:** Capacitor 7 (`@capacitor/android ^7.4.4`) · React 19 · TypeScript 5.8 · Vite 6 · Tailwind CSS v4 · ESLint 9 · Vitest 5  
+**Version:** `2.4.0` (`versionCode: 7`)  
+**Platform Stack:** Capacitor 7 (`@capacitor/android ^7.4.4`, `@capacitor/ios ^7.6.11`) · React 19 · TypeScript 5.8 · Vite 6 · Tailwind CSS v4 · ESLint 9 · Vitest 5  
 **Shared Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio` (FastAPI + PostgreSQL/Supabase backend)
 
 ---
@@ -17,12 +17,13 @@
 |  targetSdk: 35  |  compileSdk: 35  |  AGP 8.7.2  |  Gradle 9.7.1        |
 +-------------------------------------------------------------------------+
 |  React 19 + TypeScript Mobile UI (src/App.tsx, src/components/*)        |
-|  Primary Bottom Navigation (5 Tabs):                                    |
-|    Home | Convert | PDF | Docs | Profile                                |
+|  Primary Navigation (5 Tabs — 4 Selectable Structural Layouts):          |
+|    Dashboard | Documents | Tools | Workspace | Profile                  |
+|    Layouts: Minimal | Liquid Glass | Professional | Creative            |
 |  Sub-Views (MobileSubView — 11 routes):                                 |
-|    word_studio | slides_studio | sheets_studio | ocr_studio |           |
-|    workspaces | studios_hub | history | notifications | settings |      |
-|    admin | ai_assistant                                                 |
+|    pdf_studio | conversion_studio | word_studio | slides_studio |       |
+|    sheets_studio | ocr_studio | history | notifications | settings |      |
+|    admin (Telemetry + Mobile Releases) | ai_assistant                   |
 +------------------------------------+------------------------------------+
 |  On-Device Document & OCR Engines  |  Core Services & Native Bridge     |
 |  - pdfService.ts (pdf-lib +        |  - apiClient.ts (streaming DL,     |
@@ -39,7 +40,9 @@
 |  - converter.ts (output validation)|                                    |
 +------------------------------------+------------------------------------+
 |  Native Android Layer (android/app/src/main/)                           |
-|  - MainActivity.java (registers SecureVaultPlugin)                      |
+|  - MainActivity.java (registers SecureVaultPlugin & AppUpdaterPlugin)   |
+|  - AppUpdaterPlugin.java & AppUpdaterLogic.java (Play In-App Updates    |
+|    2.1.0, streaming APK SHA-256 + signing-cert check, FileProvider)     |
 |  - SecureVaultPlugin.java & SecureVaultCrypto.java (AndroidKeyStore     |
 |    AES-256-GCM, KeyInfo TEE/StrongBox inspection, key invalidation fix) |
 |  - AndroidManifest.xml (allowBackup=false, usesCleartextTraffic=false,  |

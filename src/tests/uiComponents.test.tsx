@@ -228,11 +228,19 @@ describe('Mobile React UI Components & Security Guards', () => {
     vi.spyOn(apiClient, 'getAdminUiConfig').mockResolvedValue({ announcement_banner: '', maintenance_mode: false });
     vi.spyOn(apiClient, 'getAdminAuditLogs').mockResolvedValue([]);
     vi.spyOn(apiClient, 'listAdminPlans').mockResolvedValue([]);
+    vi.spyOn(apiClient, 'listAdminMobileReleases').mockResolvedValue([]);
+    vi.spyOn(apiClient, 'listAdminMobileReleaseEvents').mockResolvedValue([]);
 
     rerender(<AdminScreen onToast={onToast} />);
     await waitFor(() => {
       expect(screen.getByText(/Platform Telemetry/i)).toBeTruthy();
       expect(screen.getByText('45')).toBeTruthy();
+    });
+
+    // Switch to Mobile Releases tab inside server-verified admin console
+    fireEvent.click(screen.getByRole('tab', { name: /Mobile Releases/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create Draft Release' })).toBeTruthy();
     });
 
     // Backend 403 from /admin/me must block even if frontend role claims admin

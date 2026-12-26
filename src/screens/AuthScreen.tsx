@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, Mail, Server, ShieldAlert, UserPlus } from 'lucide-react';
 import { OmniDocLogo } from '../components/OmniDocLogo';
 import { DEFAULT_URLS, envManager } from '../config/env';
@@ -36,6 +36,31 @@ export const AuthScreen: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    apiClient
+      .getGoogleAuthStatus()
+      .then((res) => setGoogleEnabled(Boolean(res.enabled)))
+      .catch(() => setGoogleEnabled(false));
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.startGoogleOAuth(adminMode ? 'admin' : 'user');
+      if (res.authorization_url && typeof window !== 'undefined') {
+        window.location.assign(res.authorization_url);
+      } else {
+        throw new Error('Google sign-in URL was not returned by the server.');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to start Google authentication.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -367,6 +392,18 @@ export const AuthScreen: React.FC = () => {
                     ? 'Confirm Password Reset'
                     : 'Send Reset Instructions'}
           </button>
+
+          {googleEnabled && mode !== 'reset' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleGoogleSignIn()}
+              className="w-full min-h-[44px] rounded-xl glass-btn-secondary text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Mail className="w-4 h-4 text-sky-400" />
+              <span>Continue with Google</span>
+            </button>
+          )}
         </form>
 
         {/* Backend Environment Selector */}

@@ -1,13 +1,22 @@
-import { WebView } from '@capacitor/core';
+import { registerPlugin, WebView } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
+import { envManager } from '../config/env';
 import { isNativePlatform } from './nativeBridge';
 
-export type UpdateDeliveryMode = 'capacitor_ota_bundle' | 'live_pwa_reload' | 'signed_apk_install';
+export type UpdateDeliveryMode =
+  | 'play_store'
+  | 'capacitor_ota_bundle'
+  | 'live_pwa_reload'
+  | 'signed_apk_install';
+
+export type InstallChannel = 'play_store' | 'direct_apk' | 'pwa';
 
 export interface AppBuildMetadata {
   version: string;
   versionCode: number;
   commitSha: string;
+  installChannel?: InstallChannel;
+  signingCertSha256?: string;
 }
 
 export interface OtaManifestFile {
@@ -26,21 +35,87 @@ export interface OtaManifest {
 }
 
 export interface DirectUpdateInfo {
+  releaseId?: string | null;
   currentVersion: string;
   currentVersionCode: number;
   currentCommitSha: string;
   latestVersion: string;
   latestVersionCode: number | null;
+  minimumVersionCode?: number | null;
+  forceUpdate?: boolean;
   latestCommitSha: string | null;
   updateAvailable: boolean;
   deliveryMode: UpdateDeliveryMode;
+  installChannel?: InstallChannel;
   checkedAt: string;
   releaseUrl: string;
+  playStoreUrl?: string | null;
   apkDownloadUrl: string | null;
   apkSha256: string | null;
+  apkSizeBytes?: number | null;
+  signingCertSha256?: string | null;
+  releaseNotesList?: string[];
+  playFlexibleAllowed?: boolean;
+  playImmediateAllowed?: boolean;
   otaManifest?: OtaManifest | null;
   notes: string | null;
 }
+
+export interface AppUpdaterPluginInterface {
+  getInstalledAppInfo(): Promise<{
+    packageName: string;
+    versionName: string;
+    versionCode: number;
+    signingCertSha256: string;
+    installerPackage: string;
+    installChannel: 'play_store' | 'direct_apk';
+  }>;
+  checkPlayUpdate(): Promise<{
+    playAvailable: boolean;
+    updateAvailable: boolean;
+    availableVersionCode?: number;
+    updatePriority?: number;
+    flexibleAllowed?: boolean;
+    immediateAllowed?: boolean;
+    installStatus?: number;
+    error?: string;
+  }>;
+  startPlayUpdate(options: { mode: 'flexible' | 'immediate' }): Promise<{ started: boolean; mode: string }>;
+  completePlayUpdate(): Promise<{ completed: boolean }>;
+  cancelApkDownload(): Promise<{ cancelled: boolean }>;
+  downloadAndVerifyApk(options: {
+    url: string;
+    expectedSha256: string;
+    expectedSigningSha256?: string;
+  }): Promise<{
+    verified: boolean;
+    filePath: string;
+    sha256: string;
+    sizeBytes: number;
+    archiveVersionName: string;
+    archiveVersionCode: number;
+    signingCertSha256: string;
+  }>;
+  installVerifiedApk(options: {
+    filePath: string;
+    openPermissionSettings?: boolean;
+  }): Promise<{ launched: boolean; needsPermission: boolean }>;
+  addListener(
+    eventName: 'apkDownloadProgress',
+    listener: (ev: { bytesDownloaded: number; totalBytes: number; percent: number }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'playUpdateProgress',
+    listener: (ev: {
+      installStatus: number;
+      bytesDownloaded: number;
+      totalBytesToDownload: number;
+      downloaded: boolean;
+    }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
+export const AppUpdater = registerPlugin<AppUpdaterPluginInterface>('AppUpdater');
 
 const TRUSTED_RELEASE_PREFIX = 'https://github.com/albin170/omnidoc-studio-mobile/releases/download/';
 const GITHUB_LATEST_RELEASE_URL =
@@ -49,15 +124,51 @@ const DOWNLOAD_CENTER_INDEX_URL = 'https://omnidoc-download-center.vercel.app/re
 const OTA_ORIGIN = 'https://omnidoc-studio-mobile.vercel.app';
 const RELEASE_PAGE_FALLBACK = 'https://github.com/albin170/omnidoc-studio-mobile/releases';
 const OTA_APPLIED_SHA_KEY = 'omnidoc_ota_applied_sha';
+const DISMISSED_UPDATE_CODE_KEY = 'omnidoc_dismissed_update_code';
 
 export function getCurrentAppBuild(): AppBuildMetadata {
-  const version = typeof __APP_VERSION__ !== 'undefined' ? String(__APP_VERSION__) : '2.3.2';
+  const version = typeof __APP_VERSION__ !== 'undefined' ? String(__APP_VERSION__) : '2.4.0';
   const versionCode =
     typeof __APP_VERSION_CODE__ !== 'undefined' && Number.isFinite(Number(__APP_VERSION_CODE__))
       ? Number(__APP_VERSION_CODE__)
-      : 6;
+      : 7;
   const commitSha = typeof __APP_COMMIT_SHA__ !== 'undefined' ? String(__APP_COMMIT_SHA__) : 'dev';
-  return { version, versionCode, commitSha };
+  return { version, versionCode, commitSha, installChannel: isNativePlatform() ? 'direct_apk' : 'pwa' };
+}
+
+export async function getRuntimeAppBuild(): Promise<AppBuildMetadata> {
+  const base = getCurrentAppBuild();
+  if (!isNativePlatform()) return base;
+  try {
+    const info = await AppUpdater.getInstalledAppInfo();
+    return {
+      version: info.versionName || base.version,
+      versionCode: Number(info.versionCode) || base.versionCode,
+      commitSha: base.commitSha,
+      installChannel: info.installChannel,
+      signingCertSha256: info.signingCertSha256 || undefined,
+    };
+  } catch {
+    return base;
+  }
+}
+
+export function getDismissedUpdateCode(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(DISMISSED_UPDATE_CODE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function dismissOptionalUpdate(key: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(DISMISSED_UPDATE_CODE_KEY, key);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function compareSemver(a: string, b: string): number {
@@ -81,7 +192,11 @@ export function compareSemver(a: string, b: string): number {
 
 export function isTrustedApkUpdateUrl(url: string | null | undefined): boolean {
   if (!url || typeof url !== 'string') return false;
-  return url.startsWith(TRUSTED_RELEASE_PREFIX) && url.toLowerCase().endsWith('.apk');
+  if (url.startsWith(TRUSTED_RELEASE_PREFIX) && url.toLowerCase().endsWith('.apk')) return true;
+  if (url.startsWith('https://') && url.includes('/api/v1/mobile-releases/') && url.includes('/download')) {
+    return true;
+  }
+  return false;
 }
 
 export function isValidRelativeAssetPath(assetPath: string): boolean {
@@ -133,28 +248,45 @@ async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs
 
 function getStoredAppliedOtaSha(): string | null {
   try {
-    if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem(OTA_APPLIED_SHA_KEY);
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      return sessionStorage.getItem(OTA_APPLIED_SHA_KEY);
-    }
+    if (typeof localStorage !== 'undefined') return localStorage.getItem(OTA_APPLIED_SHA_KEY);
+    if (typeof sessionStorage !== 'undefined') return sessionStorage.getItem(OTA_APPLIED_SHA_KEY);
   } catch {
-    // ignore storage access issues
+    // ignore
   }
   return null;
 }
 
 function setStoredAppliedOtaSha(sha: string): void {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(OTA_APPLIED_SHA_KEY, sha);
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(OTA_APPLIED_SHA_KEY, sha);
-    }
+    if (typeof localStorage !== 'undefined') localStorage.setItem(OTA_APPLIED_SHA_KEY, sha);
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(OTA_APPLIED_SHA_KEY, sha);
   } catch {
-    // ignore storage access issues
+    // ignore
+  }
+}
+
+export async function reportUpdateEvent(payload: {
+  release_id?: string | null;
+  event_type: string;
+  channel?: string;
+  from_version_code?: number;
+  to_version_code?: number;
+  error_message?: string;
+}): Promise<void> {
+  try {
+    const apiBase = envManager.getApiBaseUrl();
+    if (!apiBase || !apiBase.startsWith('http')) return;
+    await fetchWithTimeout(
+      `${apiBase}/mobile-releases/events`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      4000
+    );
+  } catch {
+    // telemetry is strictly best-effort and never blocks UX
   }
 }
 
@@ -166,17 +298,19 @@ export async function confirmNativeBundleHealthy(): Promise<void> {
       await WebView.persistServerBasePath();
     }
   } catch {
-    // ignore WebView base path errors on web/test runtimes
+    // ignore
   }
 }
 
 export async function checkForAppUpdate(options?: {
   native?: boolean;
   currentBuild?: AppBuildMetadata;
+  apiBaseUrl?: string;
 }): Promise<DirectUpdateInfo> {
-  const current = options?.currentBuild ?? getCurrentAppBuild();
+  const current = options?.currentBuild ?? (options?.native === false ? getCurrentAppBuild() : await getRuntimeAppBuild());
   const native = options?.native ?? isNativePlatform();
   const checkedAt = new Date().toISOString();
+  const apiBase = options?.apiBaseUrl ?? envManager.getApiBaseUrl();
 
   if (!native) {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -218,6 +352,7 @@ export async function checkForAppUpdate(options?: {
           latestCommitSha,
           updateAvailable: semverNewer || codeNewer || commitChanged,
           deliveryMode: 'live_pwa_reload',
+          installChannel: 'pwa',
           checkedAt,
           releaseUrl: RELEASE_PAGE_FALLBACK,
           apkDownloadUrl: null,
@@ -226,7 +361,7 @@ export async function checkForAppUpdate(options?: {
         };
       }
     } catch {
-      // fall through cleanly
+      // fall through
     }
 
     return {
@@ -238,6 +373,7 @@ export async function checkForAppUpdate(options?: {
       latestCommitSha: current.commitSha,
       updateAvailable: false,
       deliveryMode: 'live_pwa_reload',
+      installChannel: 'pwa',
       checkedAt,
       releaseUrl: RELEASE_PAGE_FALLBACK,
       apkDownloadUrl: null,
@@ -246,7 +382,98 @@ export async function checkForAppUpdate(options?: {
     };
   }
 
-  // Native Capacitor path 1: True Over-The-Air SHA-256 verified web bundle from Vercel
+  const installChannel: InstallChannel = current.installChannel || 'direct_apk';
+
+  // Native Path 1: Google Play In-App Updates for Play-installed builds
+  if (installChannel === 'play_store') {
+    try {
+      const playInfo = await AppUpdater.checkPlayUpdate();
+      if (playInfo?.playAvailable && playInfo.updateAvailable) {
+        return {
+          currentVersion: current.version,
+          currentVersionCode: current.versionCode,
+          currentCommitSha: current.commitSha,
+          latestVersion: `${current.version}+`,
+          latestVersionCode: playInfo.availableVersionCode ?? null,
+          latestCommitSha: null,
+          updateAvailable: true,
+          forceUpdate: (playInfo.updatePriority ?? 0) >= 4,
+          deliveryMode: 'play_store',
+          installChannel: 'play_store',
+          playFlexibleAllowed: Boolean(playInfo.flexibleAllowed),
+          playImmediateAllowed: Boolean(playInfo.immediateAllowed),
+          checkedAt,
+          releaseUrl: 'https://play.google.com/store/apps/details?id=studio.omnidoc.mobile',
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=studio.omnidoc.mobile',
+          apkDownloadUrl: null,
+          apkSha256: null,
+          notes: 'A new Google Play release is ready to install.',
+        };
+      }
+    } catch {
+      // fall through to backend manifest
+    }
+  }
+
+  // Native Path 2: Shared Backend Mobile Release Manifest API (supports mandatory updates, Play & Direct APK)
+  if (apiBase && apiBase.startsWith('https://')) {
+    try {
+      const qs = new URLSearchParams({
+        app_id: 'studio.omnidoc.mobile',
+        channel: installChannel === 'play_store' ? 'play_store' : 'direct_apk',
+        track: 'production',
+        current_version_code: String(current.versionCode),
+      });
+      const mRes = await fetchWithTimeout(`${apiBase}/mobile-releases/manifest?${qs.toString()}`, {
+        cache: 'no-store',
+      });
+      if (mRes.ok) {
+        const m = await mRes.json();
+        if (m && m.releaseStatus === 'published' && m.versionCode) {
+          const rawApkUrl: string | null = m.directApkUrl
+            ? m.directApkUrl.startsWith('/')
+              ? `${apiBase.replace(/\/api\/v1\/?$/, '')}${m.directApkUrl}`
+              : m.directApkUrl
+            : null;
+          const trustedApkUrl = isTrustedApkUpdateUrl(rawApkUrl) ? rawApkUrl : null;
+          const isNewer =
+            Number(m.versionCode) > current.versionCode ||
+            (typeof m.versionName === 'string' && compareSemver(m.versionName, current.version) > 0);
+          const force = Boolean(m.forceUpdate) || current.versionCode < Number(m.minimumVersionCode || 1);
+
+          if (isNewer || force) {
+            return {
+              releaseId: m.releaseId || null,
+              currentVersion: current.version,
+              currentVersionCode: current.versionCode,
+              currentCommitSha: current.commitSha,
+              latestVersion: m.versionName || current.version,
+              latestVersionCode: Number(m.versionCode),
+              minimumVersionCode: Number(m.minimumVersionCode || 1),
+              forceUpdate: force,
+              latestCommitSha: null,
+              updateAvailable: true,
+              deliveryMode: installChannel === 'play_store' ? 'play_store' : 'signed_apk_install',
+              installChannel,
+              checkedAt,
+              releaseUrl: RELEASE_PAGE_FALLBACK,
+              playStoreUrl: m.playStoreUrl || null,
+              apkDownloadUrl: trustedApkUrl,
+              apkSha256: m.sha256 || null,
+              apkSizeBytes: m.apkSizeBytes || null,
+              signingCertSha256: m.signingCertSha256 || null,
+              releaseNotesList: Array.isArray(m.releaseNotes) ? m.releaseNotes : [],
+              notes: Array.isArray(m.releaseNotes) ? m.releaseNotes.join('\n') : null,
+            };
+          }
+        }
+      }
+    } catch {
+      // fall through cleanly to OTA & GitHub Releases
+    }
+  }
+
+  // Native Path 3: True Over-The-Air SHA-256 verified web bundle from Vercel
   try {
     const otaRes = await fetchWithTimeout(`${OTA_ORIGIN}/ota-manifest.json?t=${Date.now()}`, {
       cache: 'no-store',
@@ -280,6 +507,7 @@ export async function checkForAppUpdate(options?: {
           latestCommitSha,
           updateAvailable: true,
           deliveryMode: 'capacitor_ota_bundle',
+          installChannel,
           checkedAt,
           releaseUrl: RELEASE_PAGE_FALLBACK,
           apkDownloadUrl: null,
@@ -290,10 +518,10 @@ export async function checkForAppUpdate(options?: {
       }
     }
   } catch {
-    // Fall through to signed APK release checks
+    // Fall through to GitHub Releases
   }
 
-  // Native Capacitor path 2: Latest signed GitHub Release APK
+  // Native Path 4: Latest signed GitHub Release APK
   try {
     const ghRes = await fetchWithTimeout(GITHUB_LATEST_RELEASE_URL, {
       cache: 'no-store',
@@ -304,7 +532,7 @@ export async function checkForAppUpdate(options?: {
         tag_name?: string;
         html_url?: string;
         body?: string;
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
+        assets?: Array<{ name?: string; size?: number; browser_download_url?: string }>;
       };
       const tag = String(rel.tag_name || '').trim();
       const latestVersion = tag.replace(/^v/i, '').split('-')[0] || current.version;
@@ -330,10 +558,12 @@ export async function checkForAppUpdate(options?: {
         latestCommitSha: null,
         updateAvailable,
         deliveryMode: 'signed_apk_install',
+        installChannel,
         checkedAt,
         releaseUrl,
         apkDownloadUrl,
         apkSha256,
+        apkSizeBytes: apkAsset?.size ?? null,
         notes: rel.body || null,
       };
     }
@@ -352,16 +582,14 @@ export async function checkForAppUpdate(options?: {
           versionCode?: number | null;
           htmlUrl?: string;
           notes?: string | null;
-          apk?: { downloadUrl?: string | null; sha256?: string | null } | null;
+          apk?: { downloadUrl?: string | null; sizeBytes?: number | null; sha256?: string | null } | null;
         }>;
       };
       const latest = catalog.releases?.[0];
       if (latest) {
         const latestVersion = (latest.version || current.version).trim();
         const latestVersionCode =
-          latest.versionCode !== null && latest.versionCode !== undefined
-            ? Number(latest.versionCode)
-            : null;
+          latest.versionCode !== null && latest.versionCode !== undefined ? Number(latest.versionCode) : null;
         const candidateApkUrl = latest.apk?.downloadUrl || null;
         const apkDownloadUrl = isTrustedApkUpdateUrl(candidateApkUrl) ? candidateApkUrl : null;
         const updateAvailable = Boolean(
@@ -379,10 +607,12 @@ export async function checkForAppUpdate(options?: {
           latestCommitSha: null,
           updateAvailable,
           deliveryMode: 'signed_apk_install',
+          installChannel,
           checkedAt,
           releaseUrl: latest.htmlUrl || RELEASE_PAGE_FALLBACK,
           apkDownloadUrl,
           apkSha256: latest.apk?.sha256 || null,
+          apkSizeBytes: latest.apk?.sizeBytes ?? null,
           notes: latest.notes || null,
         };
       }
@@ -400,6 +630,7 @@ export async function checkForAppUpdate(options?: {
     latestCommitSha: null,
     updateAvailable: false,
     deliveryMode: 'signed_apk_install',
+    installChannel,
     checkedAt,
     releaseUrl: RELEASE_PAGE_FALLBACK,
     apkDownloadUrl: null,
@@ -409,6 +640,19 @@ export async function checkForAppUpdate(options?: {
 }
 
 export async function applyDirectAppUpdate(info: DirectUpdateInfo): Promise<void> {
+  if (info.deliveryMode === 'play_store') {
+    const mode = info.forceUpdate ? 'immediate' : 'flexible';
+    await reportUpdateEvent({
+      release_id: info.releaseId,
+      event_type: mode === 'immediate' ? 'play_immediate_started' : 'play_flexible_started',
+      channel: 'play_store',
+      from_version_code: info.currentVersionCode,
+      to_version_code: info.latestVersionCode ?? undefined,
+    });
+    await AppUpdater.startPlayUpdate({ mode });
+    return;
+  }
+
   if (info.deliveryMode === 'capacitor_ota_bundle') {
     const manifest = info.otaManifest;
     if (!manifest || !Array.isArray(manifest.files) || !manifest.files.some((f) => f.path === 'index.html')) {
@@ -430,9 +674,11 @@ export async function applyDirectAppUpdate(info: DirectUpdateInfo): Promise<void
       const batch = manifest.files.slice(i, i + concurrency);
       await Promise.all(
         batch.map(async (file) => {
-          const res = await fetchWithTimeout(`${OTA_ORIGIN}/${file.path}?ota=${cacheTag}`, {
-            cache: 'no-store',
-          }, 20000);
+          const res = await fetchWithTimeout(
+            `${OTA_ORIGIN}/${file.path}?ota=${cacheTag}`,
+            { cache: 'no-store' },
+            20000
+          );
           if (!res.ok) {
             throw new Error(`Failed to fetch OTA asset ${file.path} (HTTP ${res.status}).`);
           }
@@ -477,7 +723,7 @@ export async function applyDirectAppUpdate(info: DirectUpdateInfo): Promise<void
       reg?.waiting?.postMessage({ type: 'PURGE_CACHES' });
       navigator.serviceWorker.controller?.postMessage({ type: 'PURGE_CACHES' });
     } catch {
-      // ignore SW message errors
+      // ignore
     }
   }
 
@@ -486,7 +732,7 @@ export async function applyDirectAppUpdate(info: DirectUpdateInfo): Promise<void
       const keys = await window.caches.keys();
       await Promise.all(keys.map((k) => window.caches.delete(k)));
     } catch {
-      // ignore cache API errors
+      // ignore
     }
   }
 

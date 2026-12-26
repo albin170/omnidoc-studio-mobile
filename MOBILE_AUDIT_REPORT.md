@@ -1,7 +1,7 @@
 # OmniDoc Studio Mobile — Security Remediation & Production Readiness Audit Report
 
-**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.1.0`, `versionCode: 2`)  
-**Shared Web/Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio` (backward-compatible backend AI consent fix, mobile auth code exchange, and portable PG/storage integration tests)  
+**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.4.0`, `versionCode: 7`)  
+**Shared Web/Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio` (backward-compatible backend AI consent fix, mobile auth code exchange, `mobile_releases` API + Alembic `a9c0d1e2f3a4`, and portable PG/storage integration tests)  
 **Audit Scope:** Security remediation (AI consent, dependency advisories, deep-link auth, JWT validation, Android Keystore key lifecycle, AES-GCM offline storage), API resilience, native memory streaming, genuine PDF redaction, functional parity (OCR & Image Studio, Team Workspaces, Admin Entitlements), CI/CD, and signed Android release packaging.
 
 ---
@@ -13,7 +13,7 @@ Following the Phase 1 parity release (`2.0.0`), a master security remediation an
 - **`0` production and development dependency vulnerabilities** in `npm audit --omit=dev` and `npm audit` (replaced `xlsx@0.18.5` with `@datalens-tech/xlsx@^0.20.3`, added `"overrides": { "image-size": "^2.2.0" }`, added `pako@^2.1.0`).
 - **Fixed backend optional AI consent bug** (`backend/app/api/v1/auth.py` & `schemas/auth.py`) and added **one-time mobile authorization code exchange** (`POST /api/v1/auth/mobile-code`, `POST /api/v1/auth/mobile-code/exchange`).
 - **Encrypted offline cache** per user with WebCrypto AES-GCM 256-bit (`src/services/offlineStore.ts`), **chunked native streaming** in `nativeBridge.ts` (384 KB slices), **genuine content-stream PDF redaction** (`src/engines/pdfRedactionService.ts`), **OCR & Image Studio** (`OcrImageStudioScreen.tsx`), **Team Workspaces** (`WorkspacesScreen.tsx`), and server `/admin/me` verification.
-- **Verified signed Android release artifacts** (`app-release.apk` `6,656,312` bytes, `app-release.aab` `5,999,438` bytes), `31/31` Vitest tests, `16/16` live FastAPI E2E checks, `4/4` Android JUnit tests, and `0` ESLint/TypeScript errors.
+- **Verified release readiness (`v2.4.0`, `versionCode: 7`):** `49/49` Vitest tests (6 files), `162/162` backend pytest tests, `6/6` Android JUnit tests (`ExampleUnitTest` 1, `AppUpdaterLogicTest` 2, `SecureVaultLogicTest` 3), `0` ESLint/TypeScript errors, `0` production `npm audit` vulnerabilities, 4 distinct selectable mobile layouts (`minimal`, `liquid_glass`, `professional`, `creative`), Google Play + SHA-256/cert-verified Direct APK updater, and server-verified Web + Mobile Admin Release Manager.
 
 ---
 

@@ -1,6 +1,51 @@
+import { Preferences } from '@capacitor/preferences';
+import { useEffect, useState } from 'react';
+
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type MobileLayoutVariant = 'minimal' | 'liquid_glass' | 'professional' | 'creative';
 
 const THEME_STORAGE_KEY = 'omnidoc_theme_mode_v1';
+const LAYOUT_STORAGE_KEY = 'omnidoc_mobile_layout_v1';
+const LAYOUT_EVENT_NAME = 'omnidoc:layout-changed';
+
+export interface MobileLayoutOption {
+  id: MobileLayoutVariant;
+  name: string;
+  tagline: string;
+  description: string;
+  navigationStyle: string;
+}
+
+export const MOBILE_LAYOUT_OPTIONS: ReadonlyArray<MobileLayoutOption> = [
+  {
+    id: 'minimal',
+    name: 'Minimal',
+    tagline: 'Clean & Airy',
+    description: 'Borderless matte surfaces, generous whitespace, and a top underline tab bar.',
+    navigationStyle: 'Top underline tabs',
+  },
+  {
+    id: 'liquid_glass',
+    name: 'Liquid Glass',
+    tagline: 'Depth & Blur',
+    description: 'Signature frosted glass panels, ice/crimson aura, and floating translucent dock.',
+    navigationStyle: 'Floating pill dock',
+  },
+  {
+    id: 'professional',
+    name: 'Professional',
+    tagline: 'Dense & Structured',
+    description: 'Workstation layout with collapsible left icon rail, KPI strip, and compact rows.',
+    navigationStyle: 'Left navigation rail',
+  },
+  {
+    id: 'creative',
+    name: 'Creative',
+    tagline: 'Bold & Asymmetric',
+    description: 'Editorial bento dashboard, vibrant accents, and split dock with quick-action hub.',
+    navigationStyle: 'Split dock + center hub',
+  },
+] as const;
 
 /**
  * Design tokens synchronized directly with OmniDoc Studio Web (`omnidoc-studio/src/index.css`).
@@ -53,6 +98,10 @@ export const OMNIDOC_DESIGN_TOKENS = {
   },
   touchTargetMinPx: 44,
 } as const;
+
+export function isMobileLayoutVariant(val: unknown): val is MobileLayoutVariant {
+  return val === 'minimal' || val === 'liquid_glass' || val === 'professional' || val === 'creative';
+}
 
 export function getStoredThemeMode(): ThemeMode {
   try {
@@ -108,4 +157,88 @@ export function applyThemeMode(mode: ThemeMode = getStoredThemeMode()): 'dark' |
     }
   }
   return effective;
+}
+
+export function getStoredLayoutVariant(): MobileLayoutVariant {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
+      if (isMobileLayoutVariant(raw)) return raw;
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+  return 'liquid_glass';
+}
+
+export function applyLayoutVariant(variant: MobileLayoutVariant = getStoredLayoutVariant()): MobileLayoutVariant {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.layout = variant;
+  }
+  return variant;
+}
+
+export function setStoredLayoutVariant(variant: MobileLayoutVariant): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, variant);
+    }
+  } catch {
+    // ignore
+  }
+  applyLayoutVariant(variant);
+  Preferences.set({ key: LAYOUT_STORAGE_KEY, value: variant }).catch(() => {});
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<MobileLayoutVariant>(LAYOUT_EVENT_NAME, { detail: variant }));
+  }
+}
+
+export async function hydrateStoredLayoutVariant(): Promise<MobileLayoutVariant> {
+  try {
+    const res = await Preferences.get({ key: LAYOUT_STORAGE_KEY });
+    if (isMobileLayoutVariant(res?.value)) {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(LAYOUT_STORAGE_KEY, res.value);
+      }
+      applyLayoutVariant(res.value);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent<MobileLayoutVariant>(LAYOUT_EVENT_NAME, { detail: res.value }));
+      }
+      return res.value;
+    }
+  } catch {
+    // fallback to localStorage / default
+  }
+  const current = getStoredLayoutVariant();
+  applyLayoutVariant(current);
+  return current;
+}
+
+export function useLayoutVariant(): MobileLayoutVariant {
+  const [variant, setVariant] = useState<MobileLayoutVariant>(() => getStoredLayoutVariant());
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<MobileLayoutVariant>).detail;
+      if (isMobileLayoutVariant(detail)) {
+        setVariant(detail);
+      } else {
+        setVariant(getStoredLayoutVariant());
+      }
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LAYOUT_STORAGE_KEY && isMobileLayoutVariant(event.newValue)) {
+        applyLayoutVariant(event.newValue);
+        setVariant(event.newValue);
+      }
+    };
+    window.addEventListener(LAYOUT_EVENT_NAME, handler);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(LAYOUT_EVENT_NAME, handler);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  return variant;
 }

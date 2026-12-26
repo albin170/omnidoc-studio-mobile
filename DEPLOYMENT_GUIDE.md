@@ -4,9 +4,11 @@
 
 ---
 
-## 1. Release Packaging & CI Verification (`v2.3.0`, `versionCode: 4`)
+## 1. Release Packaging & CI Verification (`v2.4.0`, `versionCode: 7`)
 
-Signed R8 APK and AAB artifacts for tagged releases (`v2.2.0`, `v2.3.0`) are built, verified (`apksigner verify` + `jarsigner -verify`), checksummed (`SHA256SUMS.txt` + `release-manifest.json`), and published via [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml). Previous `v2.2.0` remains preserved on GitHub Releases alongside `v2.3.0`.
+Signed R8 APK and AAB artifacts for tagged releases (`v2.2.0`, `v2.3.0`, `v2.3.1`, `v2.3.2`, `v2.4.0`) are built, verified (`apksigner verify` + `jarsigner -verify`), checksummed (`SHA256SUMS.txt` + `release-manifest.json`), and published via [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml). Previous releases remain preserved on GitHub Releases alongside `v2.4.0`.
+
+> **Database Migration Note (`omnidoc-studio/backend`):** Release `v2.4.0` introduces Alembic revision `a9c0d1e2f3a4` creating `mobile_releases` and `mobile_release_events` (both registered in `GLOBAL_TABLES` for RLS). Ensure `alembic upgrade head` is executed against production PostgreSQL if startup DDL does not run automatically in the deployed serverless environment.
 
 **Signer Certificate (`apksigner verify --print-certs`):**
 - DN: `CN=OmniDoc Studio Mobile, OU=Mobile Engineering, O=OmniDoc Studio, L=Bengaluru, ST=KA, C=IN`

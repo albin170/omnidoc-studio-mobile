@@ -1,5 +1,29 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.4.0] — Four Distinct Layouts, Full Studio Parity, Google Play + Direct APK Updater & Admin Release Manager (`versionCode: 7`)
+
+### Four Genuinely Distinct Mobile UI Layouts
+- Added `MobileLayoutVariant` (`minimal` | `liquid_glass` | `professional` | `creative`) in `src/theme/designTokens.ts` with `localStorage` + Capacitor `Preferences` persistence (`omnidoc_mobile_layout_v1`), `data-layout` document attribute, and `useLayoutVariant()` hook.
+- Built structurally distinct navigation shells (`src/components/MobileLayout.tsx`) and dashboard compositions (`src/screens/DashboardScreen.tsx`):
+  - **Minimal:** Borderless header with horizontal top underline tabs & airy single-column list.
+  - **Liquid Glass:** Frosted topbar, hero card, 2x3 studio grid & floating pill bottom dock.
+  - **Professional:** Collapsible left navigation rail, KPI strip, compact studio bar & tabular vault/jobs ledger.
+  - **Creative:** Asymmetric header, bento mosaic hero, studio ribbon & split dock with central `+` Quick Studio Launcher FAB.
+- Added miniature wireframe preview picker (`src/components/LayoutSelectorCard.tsx`) in `SettingsScreen.tsx` supporting Dark/Light/System themes across all four layouts.
+
+### Feature Parity Completions
+- **PDF Studio (`src/engines/pdfService.ts`, `src/screens/PdfStudioScreen.tsx`):** Added `parsePageSpec`, `extractPdfPages`, `addWatermarkToPdf`, `addPageNumbersToPdf`, `Extract Pages` panel (`1,3,5-7`), and `Password Protect (AES-256)` via backend `POST /api/v1/tools/pdf/protect`.
+- **PowerPoint Slides (`src/screens/SlidesStudioScreen.tsx`):** Added `Templates` modal backed by `/api/v1/templates` with 1-tap apply and admin-only `"Save & Publish"` official template creation.
+- **Google OAuth (`src/screens/AuthScreen.tsx`):** Checks `GET /api/v1/auth/google/status` and renders `"Continue with Google"` when enabled on the backend.
+- **Document Restore (`src/services/apiClient.ts`):** Added `restoreDocument()` calling `POST /api/v1/documents/{id}/restore`.
+
+### Unified Google Play + Direct APK Updates & Admin Release Manager
+- **Shared Backend (`omnidoc-studio/backend`):** Added `MobileRelease` & `MobileReleaseEvent` models, RLS `GLOBAL_TABLES` registration, Alembic migration `a9c0d1e2f3a4_add_mobile_releases_tables.py`, schemas, and `app/api/v1/mobile_releases.py` (published-only manifest, HMAC-SHA256 signed artifact downloads, telemetry events, admin CRUD/upload/publish/unpublish/disable with `AuditEvent` logging).
+- **Android Native Updater (`AppUpdaterPlugin.java`, `AppUpdaterLogic.java`, `AppUpdaterLogicTest.java`):** Added Google Play In-App Updates (`com.google.android.play:app-update:2.1.0`, Flexible & Immediate), runtime install-channel & signing-certificate reporting, streaming APK download with SHA-256 + package ID + signing-cert verification, and `FileProvider` `ACTION_VIEW` installer launch (`REQUEST_INSTALL_PACKAGES`).
+- **Update UX (`src/components/UpdateModal.tsx`, `src/services/appUpdateService.ts`, `src/App.tsx`):** Added release notes, download size, SHA-256 verification badge, live download progress, mandatory update enforcement (hiding `Later`/close), permission guidance, and persistent dismissal for optional updates.
+- **Admin Release Manager (`MobileReleaseManagerPanel.tsx` on Web, `MobileReleaseManagerSection.tsx` + tabbed `AdminScreen.tsx` on Mobile):** Server-verified admin release creation, APK/AAB uploads, publish/unpublish/disable actions, and update event telemetry without ever exposing signing keys to clients.
+- **Verification:** `162/162` backend pytest, `49/49` Vitest (6 files), `6/6` Android JUnit (`ExampleUnitTest` + `AppUpdaterLogicTest` + `SecureVaultLogicTest`), `0` TypeScript/ESLint errors, and `0` production `npm audit` vulnerabilities.
+
 ## [2.3.0] — Website-Matched UI/UX, 5-Tab Navigation, Interactive PDF Text Editing & CI/Link Verification (`versionCode: 4`)
 
 ### Website-Matched Design System & Mobile-First Navigation

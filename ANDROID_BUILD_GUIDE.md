@@ -1,7 +1,7 @@
 # OmniDoc Studio Mobile — Android Build & Emulator Guide
 
-**App ID:** `studio.omnidoc.mobile` · **Version:** `2.1.0` (`versionCode: 2`)  
-**Android Toolchain Verified:** Gradle `9.7.1` · AGP `8.7.2` · `compileSdk 35` · `targetSdk 35` · `minSdk 23`
+**App ID:** `studio.omnidoc.mobile` · **Version:** `2.4.0` (`versionCode: 7`)  
+**Android Toolchain Verified:** Gradle `9.7.1` · AGP `8.7.2` · `compileSdk 35` · `targetSdk 35` · `minSdk 23` · Play App Update `2.1.0`
 
 ---
 
@@ -52,12 +52,10 @@ $env:OMNIDOC_KEY_PASSWORD = '<YOUR_KEY_PASSWORD>'
 .\gradlew.bat --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease
 ```
 
-### Verified Outputs (`v2.1.0`, `BUILD SUCCESSFUL`)
-- `testDebugUnitTest`: **4/4** JUnit tests passed (`ExampleUnitTest` 1 + `SecureVaultLogicTest` 3 AES-256-GCM crypto tests; 0 failures, 0 errors, 0 skipped).
-- `assembleDebug`: `android/app/build/outputs/apk/debug/app-debug.apk` (**`8,208,368` bytes** / `7.83 MB`)
-- `assembleDebugAndroidTest`: `android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` (**`563,768` bytes** / `550.55 KB`, containing `MainActivityInstrumentedTest` + `ExampleInstrumentedTest`)
-- `assembleRelease`: `android/app/build/outputs/apk/release/app-release.apk` (**`6,656,312` bytes** / `6.35 MB`, signed v1 + v2)
-- `bundleRelease`: `android/app/build/outputs/bundle/release/app-release.aab` (**`5,999,438` bytes** / `5.72 MB`, `jarsigner -verify` verified)
+### Verified Outputs (`v2.4.0`, `BUILD SUCCESSFUL`)
+- `testDebugUnitTest`: **6/6** JUnit tests passed (`ExampleUnitTest` 1 + `AppUpdaterLogicTest` 2 + `SecureVaultLogicTest` 3; 0 failures, 0 errors, 0 skipped).
+- `assembleDebug` & `assembleDebugAndroidTest`: **PASS** (`BUILD SUCCESSFUL in 5m58s`).
+- Signed release APK (`omnidoc-studio-v2.4.0.apk`) & AAB (`omnidoc-studio-v2.4.0.aab`) are produced and cryptographically verified via GitHub Actions [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml).
 
 ---
 

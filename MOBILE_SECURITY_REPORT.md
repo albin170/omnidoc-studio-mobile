@@ -1,6 +1,6 @@
 # OmniDoc Studio Mobile — Security Audit & Hardening Report
 
-**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.3.0`, `versionCode: 4`)  
+**Target Repository:** `c:\Users\Dell\Documents\omnidoc-studio-mobile` (`v2.4.0`, `versionCode: 7`)  
 **Shared Backend Reference:** `c:\Users\Dell\Documents\omnidoc-studio`
 
 ---
@@ -44,8 +44,13 @@
 - Tampered ciphertexts fail closed and purge the affected entry rather than throwing or returning stale data from another account.
 
 ### 3.3 Manifest & Release Signing Controls
-- `android:allowBackup="false"`, `android:usesCleartextTraffic="false"` (loopback debug exception only in `network_security_config.xml`), minimal permissions (`INTERNET`, `ACCESS_NETWORK_STATE`, `CAMERA`).
-- Signed release APK (`app-release.apk`) verified with `apksigner` (`v1 + v2` schemes, RSA-2048 cert SHA-256 `fb82c807d4b6fd61a2ff0ac981324e15bfb5a328ad54cd594d019cd588ad4f48`); upload keystore kept strictly outside Git (`~/.omnidoc-signing/omnidoc-release.jks`).
+- `android:allowBackup="false"`, `android:usesCleartextTraffic="false"` (loopback debug exception only in `network_security_config.xml`), minimal permissions (`INTERNET`, `ACCESS_NETWORK_STATE`, `CAMERA`, `REQUEST_INSTALL_PACKAGES` for user-confirmed direct APK updates).
+- Signed release APK (`omnidoc-studio-v2.4.0.apk`) and AAB (`omnidoc-studio-v2.4.0.aab`) verified via `apksigner` (`v1 + v2`) and `jarsigner`, upload cert SHA-256 `fb82c807d4b6fd61a2ff0ac981324e15bfb5a328ad54cd594d019cd588ad4f48`; signing keys remain strictly outside Git and client/admin browsers.
+
+### 3.4 Verified Direct APK & Google Play Update Integrity (`AppUpdaterPlugin.java`)
+- Direct APK downloads enforce **HTTPS-only** allowlisted origins (official GitHub Releases `.apk` assets or signed backend `/api/v1/mobile-releases/{id}/download` URLs).
+- Streaming download computes constant-time **SHA-256 verification** (`MessageDigest.isEqual` in `AppUpdaterLogic.java`), validates archive package name equals `studio.omnidoc.mobile`, and verifies signing certificate SHA-256 matches both the installed app and release manifest before invoking Android's user-confirmed `FileProvider` package installer.
+- Backend `/api/v1/mobile-releases/manifest` exposes **only `published` releases** and short-lived HMAC-SHA256 signed download URLs; draft/disabled releases are never exposed publicly.
 
 ---
 

@@ -3,6 +3,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { MobileLayout } from './components/MobileLayout';
 import { OmniDocLogo } from './components/OmniDocLogo';
+import { UpdateDownloadState, UpdateModal } from './components/UpdateModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { imagesToPdf } from './engines/pdfService';
 import { AdminScreen } from './screens/AdminScreen';
@@ -24,11 +25,15 @@ import { WordStudioScreen } from './screens/WordStudioScreen';
 import { WorkspacesScreen } from './screens/WorkspacesScreen';
 import { apiClient } from './services/apiClient';
 import {
+  AppUpdater,
   applyDirectAppUpdate,
   checkForAppUpdate,
   confirmNativeBundleHealthy,
   DirectUpdateInfo,
+  dismissOptionalUpdate,
   getCurrentAppBuild,
+  getDismissedUpdateCode,
+  reportUpdateEvent,
 } from './services/appUpdateService';
 import { captureDocumentPhoto, isNativePlatform, registerAppLifecycle } from './services/nativeBridge';
 import { CloudProjectDetail, MobileSubView, MobileTab } from './types';
@@ -73,7 +78,16 @@ const MobileShell: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
   const [updateInfo, setUpdateInfo] = useState<DirectUpdateInfo | null>(null);
-  const [dismissedUpdateId, setDismissedUpdateId] = useState<string | null>(null);
+  const [dismissedUpdateId, setDismissedUpdateId] = useState<string | null>(() => getDismissedUpdateCode());
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [downloadState, setDownloadState] = useState<UpdateDownloadState>({
+    phase: 'idle',
+    percent: 0,
+    bytesDownloaded: 0,
+    totalBytes: 0,
+    verifiedFilePath: null,
+    errorMessage: null,
+  });
   const applyingUpdateRef = useRef(false);
   const subViewRef = useRef<MobileSubView>(subView);
   subViewRef.current = subView;
@@ -103,13 +117,15 @@ const MobileShell: React.FC = () => {
 
   const handleApplyDirectUpdate = useCallback(
     async (info: DirectUpdateInfo) => {
+      if (info.deliveryMode === 'signed_apk_install' || info.deliveryMode === 'play_store') {
+        setUpdateInfo(info);
+        setUpdateModalOpen(true);
+        return;
+      }
       if (applyingUpdateRef.current) return;
       applyingUpdateRef.current = true;
       try {
         await applyDirectAppUpdate(info);
-        if (info.deliveryMode === 'signed_apk_install') {
-          showToast('info', `Opening verified v${info.latestVersion} APK installer download.`);
-        }
       } catch (err: any) {
         showToast('error', err?.message || 'Failed to apply direct update');
       } finally {
@@ -119,10 +135,167 @@ const MobileShell: React.FC = () => {
     [showToast]
   );
 
+  const handleStartModalUpdate = useCallback(async () => {
+    if (!updateInfo || applyingUpdateRef.current) return;
+    applyingUpdateRef.current = true;
+    try {
+      if (updateInfo.deliveryMode === 'play_store') {
+        await applyDirectAppUpdate(updateInfo);
+        showToast('info', 'Google Play In-App Update started.');
+        return;
+      }
+
+      if (
+        updateInfo.deliveryMode === 'signed_apk_install' &&
+        isNativePlatform() &&
+        updateInfo.apkDownloadUrl &&
+        updateInfo.apkSha256
+      ) {
+        setDownloadState({
+          phase: 'downloading',
+          percent: 0,
+          bytesDownloaded: 0,
+          totalBytes: updateInfo.apkSizeBytes ?? 0,
+          verifiedFilePath: null,
+          errorMessage: null,
+        });
+        void reportUpdateEvent({
+          release_id: updateInfo.releaseId,
+          event_type: 'download_started',
+          channel: 'direct_apk',
+          from_version_code: updateInfo.currentVersionCode,
+          to_version_code: updateInfo.latestVersionCode ?? undefined,
+        });
+        const verified = await AppUpdater.downloadAndVerifyApk({
+          url: updateInfo.apkDownloadUrl,
+          expectedSha256: updateInfo.apkSha256,
+          expectedSigningSha256: updateInfo.signingCertSha256 ?? undefined,
+        });
+        void reportUpdateEvent({
+          release_id: updateInfo.releaseId,
+          event_type: 'checksum_verified',
+          channel: 'direct_apk',
+          from_version_code: updateInfo.currentVersionCode,
+          to_version_code: updateInfo.latestVersionCode ?? undefined,
+        });
+        const installRes = await AppUpdater.installVerifiedApk({
+          filePath: verified.filePath,
+          openPermissionSettings: false,
+        });
+        if (installRes.needsPermission) {
+          setDownloadState({
+            phase: 'needs_permission',
+            percent: 100,
+            bytesDownloaded: verified.sizeBytes,
+            totalBytes: verified.sizeBytes,
+            verifiedFilePath: verified.filePath,
+            errorMessage: null,
+          });
+        } else {
+          setDownloadState({
+            phase: 'ready_to_install',
+            percent: 100,
+            bytesDownloaded: verified.sizeBytes,
+            totalBytes: verified.sizeBytes,
+            verifiedFilePath: verified.filePath,
+            errorMessage: null,
+          });
+          showToast('success', `Verified v${updateInfo.latestVersion} APK ready — confirm install prompt.`);
+        }
+        return;
+      }
+
+      await applyDirectAppUpdate(updateInfo);
+    } catch (err: any) {
+      const msg = String(err?.message || 'Update failed');
+      if (msg.includes('DOWNLOAD_CANCELLED')) {
+        setDownloadState({
+          phase: 'idle',
+          percent: 0,
+          bytesDownloaded: 0,
+          totalBytes: 0,
+          verifiedFilePath: null,
+          errorMessage: null,
+        });
+        showToast('info', 'Update download cancelled.');
+        return;
+      }
+      const isVerifyErr = msg.includes('CHECKSUM_MISMATCH') || msg.includes('SIGNATURE_MISMATCH') || msg.includes('PACKAGE_MISMATCH');
+      void reportUpdateEvent({
+        release_id: updateInfo.releaseId,
+        event_type: isVerifyErr ? 'checksum_failed' : 'download_failed',
+        channel: updateInfo.installChannel || 'direct_apk',
+        from_version_code: updateInfo.currentVersionCode,
+        to_version_code: updateInfo.latestVersionCode ?? undefined,
+        error_message: msg.slice(0, 200),
+      });
+      setDownloadState((prev) => ({
+        ...prev,
+        phase: 'error',
+        errorMessage: msg,
+      }));
+    } finally {
+      applyingUpdateRef.current = false;
+    }
+  }, [showToast, updateInfo]);
+
+  const handleCancelModalDownload = useCallback(() => {
+    void AppUpdater.cancelApkDownload().catch(() => { });
+    setDownloadState({
+      phase: 'idle',
+      percent: 0,
+      bytesDownloaded: 0,
+      totalBytes: 0,
+      verifiedFilePath: null,
+      errorMessage: null,
+    });
+  }, []);
+
+  const handleInstallReady = useCallback(async () => {
+    try {
+      if (updateInfo?.deliveryMode === 'play_store') {
+        await AppUpdater.completePlayUpdate();
+        return;
+      }
+      if (!downloadState.verifiedFilePath) {
+        await handleStartModalUpdate();
+        return;
+      }
+      const res = await AppUpdater.installVerifiedApk({
+        filePath: downloadState.verifiedFilePath,
+        openPermissionSettings: false,
+      });
+      if (res.needsPermission) {
+        setDownloadState((prev) => ({ ...prev, phase: 'needs_permission' }));
+      }
+    } catch (err: any) {
+      setDownloadState((prev) => ({
+        ...prev,
+        phase: 'error',
+        errorMessage: err?.message || 'Unable to launch Android installer.',
+      }));
+    }
+  }, [downloadState.verifiedFilePath, handleStartModalUpdate, updateInfo?.deliveryMode]);
+
+  const handleOpenPermissionSettings = useCallback(async () => {
+    if (!downloadState.verifiedFilePath) return;
+    try {
+      await AppUpdater.installVerifiedApk({
+        filePath: downloadState.verifiedFilePath,
+        openPermissionSettings: true,
+      });
+    } catch (err: any) {
+      showToast('error', err?.message || 'Unable to open install permission settings.');
+    }
+  }, [downloadState.verifiedFilePath, showToast]);
+
   const refreshUpdateStatus = useCallback(async (): Promise<DirectUpdateInfo | null> => {
     try {
       const info = await checkForAppUpdate();
       setUpdateInfo(info);
+      if (info.updateAvailable && info.forceUpdate) {
+        setUpdateModalOpen(true);
+      }
       const isBundleOrPwa =
         info.deliveryMode === 'capacitor_ota_bundle' || info.deliveryMode === 'live_pwa_reload';
       if (info.updateAvailable && isBundleOrPwa && !ACTIVE_STUDIO_VIEWS.has(subViewRef.current)) {
@@ -135,9 +308,61 @@ const MobileShell: React.FC = () => {
   }, [handleApplyDirectUpdate]);
 
   useEffect(() => {
+    if (!isNativePlatform()) return;
+    let active = true;
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+
+    void AppUpdater.addListener('apkDownloadProgress', (ev) => {
+      if (!active) return;
+      setDownloadState((prev) => ({
+        ...prev,
+        phase: ev.percent >= 100 ? 'verifying' : 'downloading',
+        percent: ev.percent,
+        bytesDownloaded: ev.bytesDownloaded,
+        totalBytes: ev.totalBytes,
+      }));
+    })
+      .then((h) => {
+        if (active) handles.push(h);
+        else void h.remove();
+      })
+      .catch(() => { });
+
+    void AppUpdater.addListener('playUpdateProgress', (ev) => {
+      if (!active) return;
+      const pct =
+        ev.totalBytesToDownload > 0
+          ? Math.min(100, Math.round((ev.bytesDownloaded / ev.totalBytesToDownload) * 100))
+          : 0;
+      setDownloadState((prev) => ({
+        ...prev,
+        phase: ev.downloaded ? 'ready_to_install' : 'downloading',
+        percent: ev.downloaded ? 100 : pct,
+        bytesDownloaded: ev.bytesDownloaded,
+        totalBytes: ev.totalBytesToDownload,
+      }));
+      if (ev.downloaded) {
+        void AppUpdater.completePlayUpdate().catch(() => { });
+      }
+    })
+      .then((h) => {
+        if (active) handles.push(h);
+        else void h.remove();
+      })
+      .catch(() => { });
+
+    return () => {
+      active = false;
+      for (const h of handles) {
+        void h.remove().catch(() => { });
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (isNativePlatform()) {
-      StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-      SplashScreen.hide().catch(() => {});
+      StatusBar.setStyle({ style: Style.Dark }).catch(() => { });
+      SplashScreen.hide().catch(() => { });
       void confirmNativeBundleHealthy();
     }
     return registerAppLifecycle({
@@ -170,20 +395,20 @@ const MobileShell: React.FC = () => {
           const current = getCurrentAppBuild();
           const base: DirectUpdateInfo = info ??
             prev ?? {
-              currentVersion: current.version,
-              currentVersionCode: current.versionCode,
-              currentCommitSha: current.commitSha,
-              latestVersion: current.version,
-              latestVersionCode: current.versionCode,
-              latestCommitSha: null,
-              updateAvailable: true,
-              deliveryMode: 'live_pwa_reload',
-              checkedAt: new Date().toISOString(),
-              releaseUrl: 'https://github.com/albin170/omnidoc-studio-mobile/releases',
-              apkDownloadUrl: null,
-              apkSha256: null,
-              notes: 'New update ready to reload.',
-            };
+            currentVersion: current.version,
+            currentVersionCode: current.versionCode,
+            currentCommitSha: current.commitSha,
+            latestVersion: current.version,
+            latestVersionCode: current.versionCode,
+            latestCommitSha: null,
+            updateAvailable: true,
+            deliveryMode: 'live_pwa_reload',
+            checkedAt: new Date().toISOString(),
+            releaseUrl: 'https://github.com/albin170/omnidoc-studio-mobile/releases',
+            apkDownloadUrl: null,
+            apkSha256: null,
+            notes: 'New update ready to reload.',
+          };
           return { ...base, updateAvailable: true };
         });
       });
@@ -207,7 +432,7 @@ const MobileShell: React.FC = () => {
     apiClient
       .listNotifications({ status: 'unread', limit: 1 })
       .then((res) => setUnreadCount(res.unread_count || 0))
-      .catch(() => {});
+      .catch(() => { });
   }, [isAuthenticated, isOnline]);
 
   // Handle verified HTTPS App Links and omnidoc:// deep links
@@ -481,52 +706,81 @@ const MobileShell: React.FC = () => {
     ? `${updateInfo.latestVersion}:${updateInfo.latestCommitSha || updateInfo.latestVersionCode || ''}`
     : null;
   const visibleUpdateBanner =
-    updateInfo?.updateAvailable && updateBannerId && dismissedUpdateId !== updateBannerId
+    updateInfo?.updateAvailable &&
+      updateBannerId &&
+      (updateInfo.forceUpdate || dismissedUpdateId !== updateBannerId)
       ? updateInfo
       : null;
 
   return (
-    <MobileLayout
-      activeTab={activeTab}
-      subView={subView}
-      title={title}
-      isOnline={isOnline}
-      unreadNotifications={unreadCount}
-      toast={toast}
-      updateBanner={visibleUpdateBanner}
-      onApplyUpdate={() => {
-        if (visibleUpdateBanner) {
-          void handleApplyDirectUpdate(visibleUpdateBanner);
-        }
-      }}
-      onDismissUpdate={() => {
-        if (updateBannerId) {
-          setDismissedUpdateId(updateBannerId);
-        }
-      }}
-      drawerOpen={drawerOpen}
-      onDrawerOpenChange={setDrawerOpen}
-      userSummary={{
-        fullName: user?.fullName,
-        email: user?.email,
-        role: user?.role,
-        planTier: user?.planTier,
-      }}
-      isAdmin={isAdmin}
-      onDismissToast={() => setToast(null)}
-      onSelectTab={(t) => {
-        setSubView('none');
-        setActiveTab(t);
-      }}
-      onOpenSubView={(v) => setSubView(v)}
-      onLogout={() => {
-        void logout();
-      }}
-      onBack={() => setSubView('none')}
-      onOpenNotifications={() => setSubView('notifications')}
-    >
-      {renderContent()}
-    </MobileLayout>
+    <>
+      <MobileLayout
+        activeTab={activeTab}
+        subView={subView}
+        title={title}
+        isOnline={isOnline}
+        unreadNotifications={unreadCount}
+        toast={toast}
+        updateBanner={visibleUpdateBanner}
+        onApplyUpdate={() => {
+          if (visibleUpdateBanner) {
+            void handleApplyDirectUpdate(visibleUpdateBanner);
+          }
+        }}
+        onDismissUpdate={() => {
+          if (updateBannerId && !visibleUpdateBanner?.forceUpdate) {
+            dismissOptionalUpdate(updateBannerId);
+            setDismissedUpdateId(updateBannerId);
+          }
+        }}
+        drawerOpen={drawerOpen}
+        onDrawerOpenChange={setDrawerOpen}
+        userSummary={{
+          fullName: user?.fullName,
+          email: user?.email,
+          role: user?.role,
+          planTier: user?.planTier,
+        }}
+        isAdmin={isAdmin}
+        onDismissToast={() => setToast(null)}
+        onSelectTab={(t) => {
+          setSubView('none');
+          setActiveTab(t);
+        }}
+        onOpenSubView={(v) => setSubView(v)}
+        onLogout={() => {
+          void logout();
+        }}
+        onBack={() => setSubView('none')}
+        onOpenNotifications={() => setSubView('notifications')}
+      >
+        {renderContent()}
+      </MobileLayout>
+
+      <UpdateModal
+        open={updateModalOpen}
+        updateInfo={updateInfo}
+        downloadState={downloadState}
+        onStartUpdate={() => {
+          void handleStartModalUpdate();
+        }}
+        onCancelDownload={handleCancelModalDownload}
+        onInstallReady={() => {
+          void handleInstallReady();
+        }}
+        onOpenPermissionSettings={() => {
+          void handleOpenPermissionSettings();
+        }}
+        onDismissLater={() => {
+          if (updateInfo?.forceUpdate) return;
+          setUpdateModalOpen(false);
+          if (updateBannerId) {
+            dismissOptionalUpdate(updateBannerId);
+            setDismissedUpdateId(updateBannerId);
+          }
+        }}
+      />
+    </>
   );
 };
 

@@ -1,6 +1,6 @@
 # OmniDoc Studio Mobile — Shared Backend API Integration
 
-The mobile client (`v2.1.0`) communicates directly with the shared **OmniDoc Studio FastAPI backend (`/api/v1`)** via `src/services/apiClient.ts` (`OmniDocMobileApiClient`). Both web and mobile clients share the same user accounts, roles, consents, tenant storage, workspaces, and entitlements.
+The mobile client (`v2.4.0`, `versionCode: 7`) communicates directly with the shared **OmniDoc Studio FastAPI backend (`/api/v1`)** via `src/services/apiClient.ts` (`OmniDocMobileApiClient`). Both web and mobile clients share the same user accounts, roles, consents, tenant storage, workspaces, templates, mobile release manifests, and entitlements.
 
 ---
 
@@ -33,9 +33,13 @@ The mobile client (`v2.1.0`) communicates directly with the shared **OmniDoc Stu
 | Health | `getHealth` | `GET /api/v1/health` / `GET /health` | Unauthenticated liveness probe |
 | Auth & Consents | `register`, `login`, `adminLogin`, `getMe`, `logout`, `forgotPassword`, `resetPassword`, `getConsentHistory`, `grantConsent`, `withdrawConsent` | `/api/v1/auth/*` | Registration preserves optional `ai_consent` (`false` by default in UI) and mandatory `2026.1` terms/privacy |
 | Mobile Code Auth | `createMobileAuthCode`, `exchangeMobileAuthCode` | `POST /api/v1/auth/mobile-code`, `POST /api/v1/auth/mobile-code/exchange` | Single-use 60s code exchange + redirect allowlist |
+| Google OAuth | `getGoogleAuthStatus`, `startGoogleOAuth` | `GET /api/v1/auth/google/status`, `GET /api/v1/auth/google/start` | Conditional `"Continue with Google"` button when enabled |
+| PDF Protection | `protectPdf` | `POST /api/v1/tools/pdf/protect` | AES-256 encryption via `pypdf` (passwords never logged/stored) |
+| Templates | `listTemplates`, `listAdminTemplates`, `createTemplate`, `publishTemplate`, `unpublishTemplate`, `deleteTemplate` | `/api/v1/templates*` | Admin-only policy for official template publication |
+| Mobile Releases | `getMobileReleaseManifest`, `reportMobileReleaseEvent`, `listAdminMobileReleases`, `createAdminMobileRelease`, `uploadAdminMobileReleaseArtifact`, `updateAdminMobileReleaseStatus`, `listAdminMobileReleaseEvents` | `/api/v1/mobile-releases/*` | Published-only manifest, HMAC-SHA256 signed downloads, Alembic `a9c0d1e2f3a4` |
 | User Portal | `getEntitlements`, `getUsage`, `getSubscription`, `getUiConfig`, `updateProfile`, `changePassword`, `exportMyData`, `deleteAccount` | `/api/v1/users/me*` | `changePassword` rotates JWT (`token_version`) |
 | Developer Keys | `getApiKeys`, `createApiKey`, `revokeApiKey` | `/api/v1/developer/keys*` | Scoped API key management |
-| Documents | `listDocuments`, `getDocument`, `uploadDocument`, `downloadDocument`, `deleteDocument` | `/api/v1/documents*` | Streaming chunk download + sliced SHA-256 dedupe |
+| Documents | `listDocuments`, `getDocument`, `uploadDocument`, `downloadDocument`, `renameDocument`, `restoreDocument`, `deleteDocument` | `/api/v1/documents*` | Streaming chunk download, inline rename, restore & sliced SHA-256 dedupe |
 | Cloud Projects | `listProjects`, `getProject`, `createProject`, `updateProject`, `renameProject`, `deleteProject` | `/api/v1/projects*` | Optimistic locking (`expected_version` -> `409`) |
 | Tools, OCR & Jobs | `listTools`, `invokeTool`, `listJobs`, `submitJob`, `approveJob`, `cancelJob` | `/api/v1/tools*`, `/api/v1/jobs*` | Drives Cloud conversions, `extract_fields` OCR, and DAG jobs |
 | AI & RAG | `listAgents`, `executeAgent`, `indexDocumentRag`, `queryRag` | `/api/v1/agents*`, `/api/v1/local-ai/rag/*` | Respects user AI consent |

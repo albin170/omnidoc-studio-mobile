@@ -13,6 +13,7 @@ import {
   FileText,
   Highlighter,
   Layers,
+  Lock,
   Merge,
   Minimize2,
   PenTool,
@@ -39,6 +40,7 @@ import {
   deletePdfPage,
   duplicatePdfPage,
   extractPageTextItems,
+  extractPdfPages,
   extractTextFromPdf,
   imagesToPdf,
   insertBlankPage,
@@ -89,6 +91,9 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
   // Split & Extract Text
   const [splitStart, setSplitStart] = useState(1);
   const [splitEnd, setSplitEnd] = useState(1);
+  const [extractSpec, setExtractSpec] = useState('1');
+  const [protectPassword, setProtectPassword] = useState('');
+  const [protectOwnerPassword, setProtectOwnerPassword] = useState('');
   const [extractedText, setExtractedText] = useState<string | null>(null);
 
   // In-PDF Search
@@ -1605,6 +1610,101 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
                 Split PDF
               </button>
             </div>
+          </div>
+
+          {/* Extract Specific Pages */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+            <h4 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-sky-400" /> Extract Pages
+            </h4>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={extractSpec}
+                onChange={(e) => setExtractSpec(e.target.value)}
+                placeholder="e.g. 1,3,5-7"
+                aria-label="Pages to extract"
+                className="flex-1 h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono-code"
+              />
+              <button
+                type="button"
+                disabled={busy || !pdfBytes}
+                onClick={async () => {
+                  if (!pdfBytes) return;
+                  setBusy(true);
+                  try {
+                    const extracted = await extractPdfPages(pdfBytes, extractSpec);
+                    const outName = fileName.replace(/\.pdf$/i, '') + '_extracted.pdf';
+                    await loadBytes(extracted, outName, 1);
+                    onToast('success', `Extracted pages (${extractSpec}) into ${outName}.`);
+                  } catch (err: any) {
+                    onToast('error', err?.message || 'Page extraction failed.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="h-10 px-4 rounded-xl bg-sky-600 text-xs font-semibold text-white disabled:opacity-40"
+              >
+                Extract
+              </button>
+            </div>
+          </div>
+
+          {/* AES-256 Password Protection (Backend pypdf) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+            <h4 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-emerald-400" /> Password Protect (AES-256)
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Encrypts the PDF server-side via pypdf AES-256 and saves a locked copy. Passwords are never stored or logged.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="password"
+                value={protectPassword}
+                onChange={(e) => setProtectPassword(e.target.value)}
+                placeholder="Open password (required)"
+                aria-label="PDF open password"
+                className="h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+              />
+              <input
+                type="password"
+                value={protectOwnerPassword}
+                onChange={(e) => setProtectOwnerPassword(e.target.value)}
+                placeholder="Owner password (optional)"
+                aria-label="PDF owner password"
+                className="h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={busy || !isOnline || !protectPassword.trim() || !pdfBytes}
+              onClick={async () => {
+                const blob = exportBlob();
+                if (!blob || !protectPassword.trim()) return;
+                setBusy(true);
+                try {
+                  const lockedName = fileName.replace(/\.pdf$/i, '') + '_protected.pdf';
+                  const encryptedBlob = await apiClient.protectPdf(
+                    new File([blob], fileName, { type: 'application/pdf' }),
+                    protectPassword,
+                    protectOwnerPassword || undefined
+                  );
+                  const saved = await saveFileToDevice(encryptedBlob, lockedName);
+                  setProtectPassword('');
+                  setProtectOwnerPassword('');
+                  onToast('success', `AES-256 protected PDF saved to ${saved.path}`);
+                } catch (err: any) {
+                  onToast('error', err?.message || 'PDF encryption failed.');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="w-full h-10 rounded-xl bg-emerald-600 text-xs font-semibold text-white flex items-center justify-center gap-1.5 disabled:opacity-40"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>{isOnline ? 'Encrypt & Save Protected PDF' : 'Connect Online to Encrypt'}</span>
+            </button>
           </div>
 
           {extractedText !== null && (

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MobileLayout } from '../components/MobileLayout';
+import { UpdateModal } from '../components/UpdateModal';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import {
   applyDirectAppUpdate,
@@ -92,7 +93,13 @@ describe('Direct In-App Update Delivery & OTA Bundle Sync', () => {
         'https://github.com/albin170/omnidoc-studio-mobile/releases/download/v2.3.2/omnidoc-studio-v2.3.2.apk'
       )
     ).toBe(true);
+    expect(
+      isTrustedApkUpdateUrl(
+        'https://omnidoc-studio-jet.vercel.app/api/v1/mobile-releases/rel-123/download?exp=9999999999&sig=abc'
+      )
+    ).toBe(true);
     expect(isTrustedApkUpdateUrl('https://evil.example.com/omnidoc.apk')).toBe(false);
+    expect(isTrustedApkUpdateUrl('http://omnidoc-studio-jet.vercel.app/api/v1/mobile-releases/rel-123/download')).toBe(false);
     expect(isValidRelativeAssetPath('assets/index-123.js')).toBe(true);
     expect(isValidRelativeAssetPath('../escape.js')).toBe(false);
     expect(isValidRelativeAssetPath('/abs/path.js')).toBe(false);
@@ -142,6 +149,7 @@ describe('Direct In-App Update Delivery & OTA Bundle Sync', () => {
 
     const update = await checkForAppUpdate({
       native: true,
+      apiBaseUrl: '',
       currentBuild: { version: '2.3.2', versionCode: 6, commitSha: 'base123' },
     });
 
@@ -220,6 +228,7 @@ describe('Direct In-App Update Delivery & OTA Bundle Sync', () => {
 
     const result = await checkForAppUpdate({
       native: true,
+      apiBaseUrl: '',
       currentBuild: { version: '2.3.2', versionCode: 6, commitSha: 'abc1234' },
     });
 
@@ -296,5 +305,93 @@ describe('Direct In-App Update Delivery & OTA Bundle Sync', () => {
     render(<SettingsScreen updateInfo={sampleUpdate} onApplyUpdate={vi.fn()} onToast={vi.fn()} />);
     expect(screen.getByText(/GitHub Push Direct Sync/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Check for Updates/i })).toBeTruthy();
+  });
+
+  it('resolves optional and mandatory updates from backend /mobile-releases/manifest API', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          releaseId: 'rel-240',
+          app: 'studio.omnidoc.mobile',
+          versionName: '2.4.0',
+          versionCode: 7,
+          minimumVersionCode: 7,
+          forceUpdate: true,
+          releaseStatus: 'published',
+          releaseNotes: ['Security hardening', 'Four distinct mobile layouts'],
+          directApkUrl: '/api/v1/mobile-releases/rel-240/download?exp=9999999999&sig=deadbeef',
+          sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          apkSizeBytes: 5120000,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const res = await checkForAppUpdate({
+      native: true,
+      apiBaseUrl: 'https://omnidoc-studio-jet.vercel.app/api/v1',
+      currentBuild: { version: '2.3.2', versionCode: 6, commitSha: 'abc1234', installChannel: 'direct_apk' },
+    });
+
+    expect(res.updateAvailable).toBe(true);
+    expect(res.forceUpdate).toBe(true);
+    expect(res.deliveryMode).toBe('signed_apk_install');
+    expect(res.apkDownloadUrl).toBe(
+      'https://omnidoc-studio-jet.vercel.app/api/v1/mobile-releases/rel-240/download?exp=9999999999&sig=deadbeef'
+    );
+    expect(res.releaseNotesList).toEqual(['Security hardening', 'Four distinct mobile layouts']);
+  });
+
+  it('shows Later on optional UpdateModal and hides Later/Close on mandatory updates', () => {
+    const baseInfo: DirectUpdateInfo = {
+      currentVersion: '2.3.2',
+      currentVersionCode: 6,
+      currentCommitSha: 'abc1234',
+      latestVersion: '2.4.0',
+      latestVersionCode: 7,
+      forceUpdate: false,
+      latestCommitSha: null,
+      updateAvailable: true,
+      deliveryMode: 'signed_apk_install',
+      checkedAt: '2026-12-26T00:00:00Z',
+      releaseUrl: 'https://github.com/albin170/omnidoc-studio-mobile/releases',
+      apkDownloadUrl: 'https://github.com/albin170/omnidoc-studio-mobile/releases/download/v2.4.0/app.apk',
+      apkSha256: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      apkSizeBytes: 5120000,
+      releaseNotesList: ['New layouts'],
+      notes: 'New layouts',
+    };
+
+    const { rerender } = render(
+      <UpdateModal
+        open
+        updateInfo={baseInfo}
+        downloadState={{ phase: 'idle', percent: 0, bytesDownloaded: 0, totalBytes: 0 }}
+        onStartUpdate={vi.fn()}
+        onCancelDownload={vi.fn()}
+        onInstallReady={vi.fn()}
+        onOpenPermissionSettings={vi.fn()}
+        onDismissLater={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Later')).toBeTruthy();
+    expect(screen.getByText(/bbbbbbbbbbbbbbbb/)).toBeTruthy();
+    expect(screen.getByText('New layouts')).toBeTruthy();
+
+    rerender(
+      <UpdateModal
+        open
+        updateInfo={{ ...baseInfo, forceUpdate: true }}
+        downloadState={{ phase: 'idle', percent: 0, bytesDownloaded: 0, totalBytes: 0 }}
+        onStartUpdate={vi.fn()}
+        onCancelDownload={vi.fn()}
+        onInstallReady={vi.fn()}
+        onOpenPermissionSettings={vi.fn()}
+        onDismissLater={vi.fn()}
+      />
+    );
+    expect(screen.queryByText('Later')).toBeNull();
+    expect(screen.queryByLabelText('Close update dialog')).toBeNull();
+    expect(screen.getByText(/Mandatory Security Update/i)).toBeTruthy();
   });
 });

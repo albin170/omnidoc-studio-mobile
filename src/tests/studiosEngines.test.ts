@@ -18,6 +18,8 @@ import {
 } from '../engines/docxService';
 import { searchAndRedactPdf } from '../engines/pdfRedactionService';
 import {
+  addPageNumbersToPdf,
+  addWatermarkToPdf,
   applyPdfAnnotations,
   applyPdfModifications,
   compressPdf,
@@ -25,10 +27,12 @@ import {
   deletePdfPage,
   duplicatePdfPage,
   extractPageTextItems,
+  extractPdfPages,
   extractTextFromPdf,
   insertBlankPage,
   loadPdfForViewing,
   mergePdfFiles,
+  parsePageSpec,
   reorderPdfPages,
   rotatePdfPage,
   splitPdfByRange,
@@ -367,5 +371,22 @@ describe('Mobile Document Engines (PDF, Word, PowerPoint, Sheets, Batch Conversi
     expect(computeAspectDimensions(1920, 1080, 960, undefined, true)).toEqual({ width: 960, height: 540 });
     expect(computeAspectDimensions(1000, 1000, 500, 300, false)).toEqual({ width: 500, height: 300 });
     expect(computeCompressionRatioPct(1000, 250)).toBe(75);
+  });
+
+  it('parses page specs and performs PDF page extraction, watermark stamping, and page numbering', async () => {
+    expect(parsePageSpec('1, 3-5, 2', 6)).toEqual([0, 2, 3, 4, 1]);
+    expect(() => parsePageSpec('99', 3)).toThrow(/out of range/i);
+
+    const sample5 = await createSamplePdf(5);
+    const extracted = await extractPdfPages(sample5, '1,3,5');
+    expect((await verifyPdfIntegrity(extracted)).pageCount).toBe(3);
+
+    const watermarked = await addWatermarkToPdf(extracted, 'CONFIDENTIAL', { opacity: 0.2, fontSize: 36 });
+    expect((await verifyPdfIntegrity(watermarked)).pageCount).toBe(3);
+    expect(await extractTextFromPdf(watermarked)).toContain('CONFIDENTIAL');
+
+    const numbered = await addPageNumbersToPdf(watermarked, { format: 'Page X of Y' });
+    expect((await verifyPdfIntegrity(numbered)).pageCount).toBe(3);
+    expect(await extractTextFromPdf(numbered)).toContain('Page 1 of 3');
   });
 });

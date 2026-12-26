@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, CreditCard, RefreshCw, Search, ShieldAlert, UserCheck, UserX } from 'lucide-react';
+import { Activity, CreditCard, RefreshCw, Search, ShieldAlert, Smartphone, UserCheck, UserX } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MobileReleaseManagerSection } from '../components/MobileReleaseManagerSection';
 import { useAuth } from '../context/AuthContext';
 import { formatFileSize } from '../engines/formatDetector';
 import { apiClient, ApiError } from '../services/apiClient';
@@ -20,6 +21,7 @@ export const AdminScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'error
   const [banner, setBanner] = useState('');
   const [maintenance, setMaintenance] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [activeAdminTab, setActiveAdminTab] = useState<'overview' | 'releases'>('overview');
   const [suspendTarget, setSuspendTarget] = useState<any | null>(null);
   const [suspending, setSuspending] = useState(false);
   const [inspectingUser, setInspectingUser] = useState<any | null>(null);
@@ -92,7 +94,36 @@ export const AdminScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'error
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl p-1" role="tablist" aria-label="Admin console sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeAdminTab === 'overview'}
+          onClick={() => setActiveAdminTab('overview')}
+          className={`flex-1 min-h-[38px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
+            activeAdminTab === 'overview' ? 'bg-amber-600 text-white' : 'text-slate-300'
+          }`}
+        >
+          <Activity className="w-3.5 h-3.5" /> Telemetry &amp; Users
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeAdminTab === 'releases'}
+          onClick={() => setActiveAdminTab('releases')}
+          className={`flex-1 min-h-[38px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
+            activeAdminTab === 'releases' ? 'bg-sky-600 text-white' : 'text-slate-300'
+          }`}
+        >
+          <Smartphone className="w-3.5 h-3.5" /> Mobile Releases
+        </button>
+      </div>
+
+      {activeAdminTab === 'releases' ? (
+        <MobileReleaseManagerSection onToast={onToast} />
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
         <div>
           <h2 className="text-sm font-bold flex items-center gap-2 text-amber-300">
             <Activity className="w-4 h-4" /> Platform Telemetry
@@ -368,6 +399,8 @@ export const AdminScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'error
         onConfirm={handleConfirmSuspend}
         onCancel={() => !suspending && setSuspendTarget(null)}
       />
+        </>
+      )}
     </div>
   );
 };

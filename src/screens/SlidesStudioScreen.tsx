@@ -9,6 +9,7 @@ import {
   Download,
   FilePlus2,
   FolderOpen,
+  LayoutTemplate,
   Palette,
   Play,
   Plus,
@@ -110,11 +111,16 @@ export const SlidesStudioScreen: React.FC<SlidesStudioScreenProps> = ({
   initialProject,
   onToast,
 }) => {
-  const { isOnline } = useAuth();
+  const { isOnline, isAdmin } = useAuth();
   const [deckTitle, setDeckTitle] = useState('Mobile_Presentation');
   const [slides, setSlides] = useState<SlideItem[]>(() => createDefaultSlides());
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPresenting, setIsPresenting] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateCategory, setTemplateCategory] = useState('Business');
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [confirmNewDeck, setConfirmNewDeck] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -468,6 +474,26 @@ export const SlidesStudioScreen: React.FC<SlidesStudioScreenProps> = ({
         </button>
         <button
           type="button"
+          onClick={async () => {
+            setShowTemplates(true);
+            if (!isOnline) return;
+            setTemplatesLoading(true);
+            try {
+              const list = await apiClient.listTemplates({ scope: 'all' });
+              setTemplates(list);
+            } catch (err: any) {
+              onToast('error', err?.message || 'Unable to load templates.');
+            } finally {
+              setTemplatesLoading(false);
+            }
+          }}
+          className="h-10 px-2.5 rounded-xl bg-slate-800 text-xs font-semibold text-slate-200 flex items-center gap-1 shrink-0"
+          title="Presentation Templates"
+        >
+          <LayoutTemplate className="w-4 h-4 text-sky-400" /> Templates
+        </button>
+        <button
+          type="button"
           onClick={handleSaveCloudProject}
           disabled={!isOnline || busy}
           className="h-10 px-3 rounded-xl bg-indigo-600 text-xs font-semibold text-white flex items-center gap-1 shrink-0 disabled:opacity-40"
@@ -730,6 +756,127 @@ export const SlidesStudioScreen: React.FC<SlidesStudioScreenProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Admin-Managed Presentation Templates Modal */}
+      {showTemplates && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Presentation Templates"
+        >
+          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto glass-card rounded-2xl p-4 space-y-3 border border-white/15">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-bold flex items-center gap-2">
+                <LayoutTemplate className="w-4 h-4 text-sky-400" /> Presentation Templates
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTemplates(false)}
+                aria-label="Close templates"
+                className="w-8 h-8 rounded-lg glass-pill flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!isOnline ? (
+              <p className="text-xs text-[var(--text-secondary)]">Connect online to browse shared presentation templates.</p>
+            ) : templatesLoading ? (
+              <p className="text-xs text-[var(--text-secondary)]">Loading templates...</p>
+            ) : templates.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">No published templates available yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {templates.map((tpl) => (
+                  <div key={tpl.id} className="glass-crystal rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{tpl.name}</p>
+                      <p className="text-[10px] text-[var(--text-secondary)]">
+                        {tpl.category} · {tpl.owner_type === 'admin' ? 'Official' : 'My Template'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const parsed = JSON.parse(tpl.content_json || '{}');
+                          const incomingSlides = Array.isArray(parsed) ? parsed : parsed.slides;
+                          if (Array.isArray(incomingSlides) && incomingSlides.length > 0) {
+                            setSlides(incomingSlides as SlideItem[]);
+                            setActiveIndex(0);
+                            setDeckTitle(String(tpl.name).replace(/\s+/g, '_'));
+                            setShowTemplates(false);
+                            onToast('success', `Applied template "${tpl.name}".`);
+                          } else {
+                            onToast('error', 'Template contains no slides.');
+                          }
+                        } catch {
+                          onToast('error', 'Failed to parse template content.');
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg glass-btn-primary text-[11px] font-semibold shrink-0"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {isAdmin && isOnline && (
+              <div className="pt-3 border-t border-white/10 space-y-2">
+                <p className="text-[11px] font-semibold text-amber-300">Admin: Publish Current Deck as Official Template</p>
+                <input
+                  type="text"
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  placeholder="Template name"
+                  className="w-full h-9 px-3 rounded-xl glass-input text-xs"
+                />
+                <div className="flex gap-2">
+                  <select
+                    value={templateCategory}
+                    onChange={(e) => setTemplateCategory(e.target.value)}
+                    className="h-9 px-2.5 rounded-xl glass-input text-xs"
+                  >
+                    <option value="Business">Business</option>
+                    <option value="Education">Education</option>
+                    <option value="Product">Product</option>
+                    <option value="Report">Report</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={busy || !templateName.trim()}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const created = await apiClient.createTemplate({
+                          name: templateName.trim(),
+                          category: templateCategory,
+                          owner_type: 'admin',
+                          is_published: true,
+                          content_json: JSON.stringify({ slides }),
+                        });
+                        setTemplates((prev) => [created, ...prev]);
+                        setTemplateName('');
+                        onToast('success', `Published official template "${created.name}".`);
+                      } catch (err: any) {
+                        onToast('error', err?.message || 'Template creation failed.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="flex-1 h-9 rounded-xl bg-amber-600 text-white text-xs font-semibold disabled:opacity-40"
+                  >
+                    Save &amp; Publish
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Fullscreen Mobile Presentation Mode */}
       {isPresenting && activeSlide && (

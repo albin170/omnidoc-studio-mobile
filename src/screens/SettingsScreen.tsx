@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Copy, Key, Lock, LogOut, Palette, RefreshCw, Server, Shield, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { LayoutSelectorCard } from '../components/LayoutSelectorCard';
 import { DEFAULT_URLS, envManager } from '../config/env';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import {
+  AppBuildMetadata,
   applyDirectAppUpdate,
   checkForAppUpdate,
   DirectUpdateInfo,
   getCurrentAppBuild,
+  getRuntimeAppBuild,
 } from '../services/appUpdateService';
 import { offlineStore } from '../services/offlineStore';
 import { secureStorage, SecureVaultSecurityInfo } from '../services/secureStorage';
@@ -42,9 +45,11 @@ export const SettingsScreen: React.FC<{
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode());
   const [vaultInfo, setVaultInfo] = useState<SecureVaultSecurityInfo | null>(null);
+  const [runtimeBuild, setRuntimeBuild] = useState<AppBuildMetadata | null>(null);
 
   useEffect(() => {
     secureStorage.getVaultSecurityInfo().then(setVaultInfo).catch(() => {});
+    getRuntimeAppBuild().then(setRuntimeBuild).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -129,8 +134,14 @@ export const SettingsScreen: React.FC<{
     }
   };
 
-  const currentBuild = getCurrentAppBuild();
+  const currentBuild = runtimeBuild ?? getCurrentAppBuild();
   const effectiveUpdate = updateInfo ?? localUpdateInfo;
+  const installChannelLabel =
+    currentBuild.installChannel === 'play_store'
+      ? 'Google Play Store'
+      : currentBuild.installChannel === 'direct_apk'
+      ? 'Direct APK'
+      : 'PWA / Web';
 
   const handleManualUpdateCheck = async () => {
     setCheckingUpdate(true);
@@ -181,6 +192,18 @@ export const SettingsScreen: React.FC<{
             <span className="text-[var(--text-secondary)]">Update Channel</span>
             <span className="font-semibold text-sky-300">GitHub Push Direct Sync</span>
           </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--text-secondary)]">Install Channel</span>
+            <span className="font-semibold text-[var(--text-primary)]">{installChannelLabel}</span>
+          </div>
+          {currentBuild.signingCertSha256 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Signing Cert</span>
+              <span className="font-mono-code text-[10px] text-emerald-400">
+                {currentBuild.signingCertSha256.slice(0, 16)}…
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -210,6 +233,9 @@ export const SettingsScreen: React.FC<{
           )}
         </div>
       </div>
+
+      {/* Mobile Interface Layout Switcher (4 Distinct Designs) */}
+      <LayoutSelectorCard onToast={onToast} />
 
       {/* Appearance & Theme */}
       <div className="glass-card rounded-2xl p-4 space-y-3">
