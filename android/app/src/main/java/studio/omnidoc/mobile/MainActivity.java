@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SecureVaultPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
+        registerPlugin(InAppAuthPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

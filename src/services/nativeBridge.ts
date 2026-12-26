@@ -1,6 +1,6 @@
 import { App } from '@capacitor/app';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Network } from '@capacitor/network';
@@ -136,6 +136,30 @@ export function parseDeepLinkUrl(rawUrl: string): DeepLinkEvent | null {
     };
   } catch {
     return null;
+  }
+}
+
+const InAppAuth = registerPlugin<{
+  openAuthSession(options: { url: string }): Promise<{ opened: boolean; mode: string }>;
+}>('InAppAuth');
+
+export async function openInAppAuthUrl(url: string): Promise<void> {
+  if (!url || !url.startsWith('https://')) {
+    throw new Error('Authentication URL must use HTTPS.');
+  }
+  if (isNativePlatform()) {
+    try {
+      await InAppAuth.openAuthSession({ url });
+      return;
+    } catch {
+      if (typeof window !== 'undefined') {
+        window.open(url, '_system', 'noopener,noreferrer');
+        return;
+      }
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.location.assign(url);
   }
 }
 

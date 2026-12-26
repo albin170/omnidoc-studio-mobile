@@ -1,5 +1,11 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.4.1] — In-App Google Sign-In via Chrome Custom Tabs & Automatic Return (`versionCode: 8`)
+
+- **Android In-App Chrome Custom Tabs (`InAppAuthPlugin.java` + `androidx.browser:browser:1.8.0`):** Launches Google OAuth inside an in-app Custom Tab overlay styled to `#080D18` within the current `MainActivity` task so completing or cancelling Google Sign-In returns directly into OmniDoc Studio Mobile instead of leaving the user stuck on the web app in an external browser.
+- **Backend Mobile OAuth Callback (`omnidoc-studio/backend/app/api/v1/auth.py`):** Added validated `mobile_redirect_uri` support to `GET /api/v1/auth/google/start` (embedded in signed `state` JWT) and `GET /api/v1/auth/google/callback` (mints single-use 60s `MobileAuthCode` and redirects straight to `omnidoc://auth/callback?code=...` or `?oauth_error=...`), preserving 100% compatibility with existing web Google Sign-In.
+- **Automatic Return & Error Handling (`AuthScreen.tsx`, `AuthContext.tsx`, `nativeBridge.ts`, `apiClient.ts`):** Exchanges the one-time code cleanly inside both native `appUrlOpen` and PWA `/mobile/auth/callback`, enters the dashboard immediately, and shows localized notices for cancelled or denied Google sign-ins.
+
 ## [2.4.0] — Four Distinct Layouts, Full Studio Parity, Google Play + Direct APK Updater & Admin Release Manager (`versionCode: 7`)
 
 ### Four Genuinely Distinct Mobile UI Layouts

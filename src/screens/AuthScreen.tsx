@@ -4,6 +4,7 @@ import { OmniDocLogo } from '../components/OmniDocLogo';
 import { DEFAULT_URLS, envManager } from '../config/env';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
+import { isNativePlatform, openInAppAuthUrl } from '../services/nativeBridge';
 import { AppEnvironment } from '../types';
 
 type AuthMode = 'login' | 'register' | 'reset';
@@ -49,9 +50,21 @@ export const AuthScreen: React.FC = () => {
     setError(null);
     setBusy(true);
     try {
-      const res = await apiClient.startGoogleOAuth(adminMode ? 'admin' : 'user');
-      if (res.authorization_url && typeof window !== 'undefined') {
-        window.location.assign(res.authorization_url);
+      let mobileRedirectUri: string | undefined;
+      if (isNativePlatform()) {
+        mobileRedirectUri = 'omnidoc://auth/callback';
+      } else if (typeof window !== 'undefined') {
+        const origin = window.location.origin;
+        if (
+          origin === 'https://omnidoc-studio-mobile.vercel.app' ||
+          origin === 'http://localhost:5173'
+        ) {
+          mobileRedirectUri = `${origin}/mobile/auth/callback`;
+        }
+      }
+      const res = await apiClient.startGoogleOAuth(adminMode ? 'admin' : 'user', mobileRedirectUri);
+      if (res.authorization_url) {
+        await openInAppAuthUrl(res.authorization_url);
       } else {
         throw new Error('Google sign-in URL was not returned by the server.');
       }

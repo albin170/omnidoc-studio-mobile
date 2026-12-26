@@ -4,6 +4,8 @@ import { apiClient, ApiError } from '../services/apiClient';
 import {
   DeepLinkEvent,
   getNetworkConnected,
+  isNativePlatform,
+  parseDeepLinkUrl,
   registerAppLifecycle,
   subscribeNetworkChanges,
 } from '../services/nativeBridge';
@@ -98,6 +100,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [wipeLocalSession]);
 
+  const handleAuthCallbackDeepLink = useCallback(
+    async (deepLink: DeepLinkEvent): Promise<boolean> => {
+      if (deepLink.host !== 'auth' || !deepLink.path.includes('callback')) {
+        return false;
+      }
+
+      if (deepLink.params.oauth_error) {
+        const errCode = deepLink.params.oauth_error;
+        const message =
+          errCode === 'cancelled'
+            ? 'Google sign-in was cancelled.'
+            : errCode === 'admin_required'
+            ? 'Administrator privileges are required for Admin Portal sign-in.'
+            : errCode === 'account_disabled'
+            ? 'This account is currently disabled.'
+            : 'Google sign-in failed. Please try again.';
+        setSessionNotice(message);
+        return true;
+      }
+
+      if (deepLink.params.code) {
+        try {
+          setSessionNotice(null);
+          const tokenRes = await apiClient.exchangeMobileAuthCode(deepLink.params.code, deepLink.redirectUri);
+          const rawRole = (tokenRes.role || 'user').toLowerCase().trim() as UserRole;
+          const now = Date.now();
+          const meta: AuthSessionMeta = {
+            userId: tokenRes.user_id,
+            orgId: tokenRes.org_id,
+            email: tokenRes.email,
+            fullName: tokenRes.full_name || tokenRes.email.split('@')[0],
+            role: rawRole,
+            planTier: (tokenRes.plan_tier || 'free') as PlanTier,
+            issuedAt: now,
+            expiresAt: now + 24 * 60 * 60 * 1000,
+          };
+          await secureStorage.saveSession(tokenRes.access_token, meta);
+          setUser(meta);
+          await hydrateUserState(meta);
+        } catch (err: any) {
+          setSessionNotice(err?.message || 'One-time authorization code exchange failed.');
+        }
+        return true;
+      }
+
+      return false;
+    },
+    [hydrateUserState]
+  );
+
   // Boot & restore session
   useEffect(() => {
     let mounted = true;
@@ -110,6 +162,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await envManager.init();
       const connected = await getNetworkConnected();
       if (mounted) setIsOnline(connected);
+
+      // Handle web/PWA OAuth return at /mobile/auth/callback
+      if (!isNativePlatform() && typeof window !== 'undefined' && window.location.pathname === '/mobile/auth/callback') {
+        const currentUrl = window.location.href;
+        const parsedCallback = parseDeepLinkUrl(currentUrl);
+        if (typeof window.history?.replaceState === 'function') {
+          window.history.replaceState({}, '', '/');
+        }
+        if (parsedCallback) {
+          if (parsedCallback.securityWarning || parsedCallback.host === 'rejected') {
+            if (mounted) setSessionNotice(parsedCallback.securityWarning || 'Blocked unsafe authentication link.');
+          } else {
+            const handled = await handleAuthCallbackDeepLink(parsedCallback);
+            if (handled && mounted) {
+              setIsBooting(false);
+              return;
+            }
+          }
+        }
+      }
 
       const storedToken = await secureStorage.getToken();
       const storedMeta = await secureStorage.getSessionMeta();
@@ -153,26 +225,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setSessionNotice(deepLink.securityWarning || 'Blocked unsafe authentication link.');
           return;
         }
-        if (deepLink.host === 'auth' && deepLink.path.includes('callback') && deepLink.params.code) {
-          try {
-            const tokenRes = await apiClient.exchangeMobileAuthCode(deepLink.params.code, deepLink.redirectUri);
-            const rawRole = (tokenRes.role || 'user').toLowerCase().trim() as UserRole;
-            const now = Date.now();
-            const meta: AuthSessionMeta = {
-              userId: tokenRes.user_id,
-              orgId: tokenRes.org_id,
-              email: tokenRes.email,
-              fullName: tokenRes.full_name || tokenRes.email.split('@')[0],
-              role: rawRole,
-              planTier: (tokenRes.plan_tier || 'free') as PlanTier,
-              issuedAt: now,
-              expiresAt: now + 24 * 60 * 60 * 1000,
-            };
-            await secureStorage.saveSession(tokenRes.access_token, meta);
-            await hydrateUserState(meta);
-          } catch (err: any) {
-            setSessionNotice(err?.message || 'One-time authorization code exchange failed.');
-          }
+        const handled = await handleAuthCallbackDeepLink(deepLink);
+        if (handled) {
           return;
         }
         setPendingDeepLink(deepLink);
@@ -185,7 +239,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubApp();
       apiClient.setSessionExpiredHandler(null);
     };
-  }, [hydrateUserState, wipeLocalSession]);
+  }, [handleAuthCallbackDeepLink, hydrateUserState, wipeLocalSession]);
 
   const login = useCallback(async (email: string, password: string, adminMode = false) => {
     setSessionNotice(null);

@@ -1745,10 +1745,15 @@ export class OmniDocMobileApiClient {
 
   public async startGoogleOAuth(
     portal: 'user' | 'admin' = 'user',
+    mobileRedirectUri?: string,
     signal?: AbortSignal
   ): Promise<{ authorization_url: string }> {
+    const qs = new URLSearchParams({ portal });
+    if (mobileRedirectUri && mobileRedirectUri.trim()) {
+      qs.set('mobile_redirect_uri', mobileRedirectUri.trim());
+    }
     const res = await this.requestJson(
-      `/auth/google/start?portal=${encodeURIComponent(portal)}`,
+      `/auth/google/start?${qs.toString()}`,
       {},
       { skipAuth: true, signal }
     );

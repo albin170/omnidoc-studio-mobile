@@ -85,6 +85,37 @@ describe('Mobile React UI Components & Security Guards', () => {
     });
   });
 
+  it('invokes Google OAuth with mobile callback URI when Google sign-in button is clicked', async () => {
+    vi.spyOn(apiClient, 'getGoogleAuthStatus').mockResolvedValueOnce({ enabled: true });
+    const startSpy = vi.spyOn(apiClient, 'startGoogleOAuth').mockResolvedValueOnce({
+      authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test',
+    });
+    const assignMock = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, origin: 'https://omnidoc-studio-mobile.vercel.app', assign: assignMock },
+    });
+
+    mockUseAuth.mockReturnValue({
+      login: vi.fn(),
+      register: vi.fn(),
+      sessionNotice: null,
+      clearSessionNotice: vi.fn(),
+    });
+
+    render(<AuthScreen />);
+    const googleBtn = await screen.findByRole('button', { name: /Continue with Google/i });
+    fireEvent.click(googleBtn);
+
+    await waitFor(() => {
+      expect(startSpy).toHaveBeenCalledWith('user', 'https://omnidoc-studio-mobile.vercel.app/mobile/auth/callback');
+      expect(assignMock).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?state=test');
+    });
+
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+  });
+
   it('renders ConfirmDialog with accessibility attributes and handles confirm, cancel, and Escape key', () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();

@@ -237,4 +237,26 @@ describe('Auth, Security & Session Management', () => {
     expect(info.storageBackend).toBe('web_session');
     expect(info.hardwareBacked).toBe(false);
   });
+
+  it('passes mobile_redirect_uri to Google OAuth start and parses custom-scheme auth callbacks', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' }), {
+        status: 200,
+      })
+    );
+
+    const res = await apiClient.startGoogleOAuth('user', 'omnidoc://auth/callback');
+    expect(res.authorization_url).toContain('accounts.google.com');
+    const calledUrl = String(fetchSpy.mock.calls[0]?.[0] || '');
+    expect(calledUrl).toContain('/auth/google/start?portal=user&mobile_redirect_uri=omnidoc%3A%2F%2Fauth%2Fcallback');
+
+    const okCb = parseDeepLinkUrl('omnidoc://auth/callback?code=abc123');
+    expect(okCb?.host).toBe('auth');
+    expect(okCb?.params.code).toBe('abc123');
+    expect(okCb?.redirectUri).toBe('omnidoc://auth/callback');
+
+    const cancelCb = parseDeepLinkUrl('omnidoc://auth/callback?oauth_error=cancelled');
+    expect(cancelCb?.host).toBe('auth');
+    expect(cancelCb?.params.oauth_error).toBe('cancelled');
+  });
 });
