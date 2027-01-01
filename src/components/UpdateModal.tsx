@@ -182,7 +182,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
         {downloadState.phase === 'needs_permission' && (
           <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200 leading-snug">
-            To install verified direct APK updates, enable <strong>Install unknown apps</strong> for OmniDoc Studio in Android Settings, then return and tap Install Now.
+            To install verified direct APK updates, enable <strong>Install unknown apps</strong> for AURON in Android Settings, then return and tap Install Now.
           </div>
         )}
 

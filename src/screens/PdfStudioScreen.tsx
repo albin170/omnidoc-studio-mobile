@@ -22,6 +22,7 @@ import {
   Scissors,
   Search,
   Share2,
+  Sparkles,
   Stamp,
   Trash2,
   Type,
@@ -30,6 +31,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { AuronAssistantPanel } from '../components/AuronAssistantPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { formatFileSize } from '../engines/formatDetector';
@@ -81,6 +83,7 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomScale, setZoomScale] = useState(1.0);
   const [busy, setBusy] = useState(false);
+  const [auronOpen, setAuronOpen] = useState(false);
 
   // Page size in PDF points (scale = 1) for accurate overlay & tap coordinates
   const [pagePointSize, setPagePointSize] = useState<{ width: number; height: number }>({
@@ -777,27 +780,35 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
         }}
       />
 
-      {/* Open / Scan / Merge Bar */}
-      <div className="grid grid-cols-3 gap-2">
+      {/* Open / Scan / Merge / AURON Bar */}
+      <div className="grid grid-cols-4 gap-2">
         <button
           onClick={() => openInputRef.current?.click()}
-          className="h-11 rounded-xl bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5"
+          className="h-11 rounded-xl bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1"
         >
-          <FilePlus2 className="w-4 h-4 text-indigo-400" /> Open PDF
+          <FilePlus2 className="w-4 h-4 text-indigo-400" /> Open
         </button>
         <button
           onClick={handleCameraScanToPdf}
           disabled={busy}
-          className="h-11 rounded-xl bg-indigo-600 text-xs font-semibold text-white flex items-center justify-center gap-1.5 disabled:opacity-40"
+          className="h-11 rounded-xl bg-indigo-600 text-xs font-semibold text-white flex items-center justify-center gap-1 disabled:opacity-40"
         >
-          <Camera className="w-4 h-4" /> Scan Page
+          <Camera className="w-4 h-4" /> Scan
         </button>
         <button
           onClick={() => mergeInputRef.current?.click()}
           disabled={busy}
-          className="h-11 rounded-xl bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+          className="h-11 rounded-xl bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1 disabled:opacity-40"
         >
           <Merge className="w-4 h-4 text-cyan-400" /> Merge
+        </button>
+        <button
+          type="button"
+          onClick={() => setAuronOpen(true)}
+          className="h-11 rounded-xl auron-badge border text-xs font-semibold flex items-center justify-center gap-1"
+          aria-label="Open AURON Assistant"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-sky-400" /> AURON
         </button>
       </div>
 
@@ -1782,6 +1793,14 @@ export const PdfStudioScreen: React.FC<PdfStudioScreenProps> = ({ initialFile, o
         busy={busy}
         onConfirm={handleConfirmedDeletePage}
         onCancel={() => setConfirmDeleteOpen(false)}
+      />
+
+      <AuronAssistantPanel
+        studio="pdf"
+        documentTitle={fileName}
+        isOpen={auronOpen}
+        onClose={() => setAuronOpen(false)}
+        getDocumentText={async () => (pdfBytes ? await extractTextFromPdf(pdfBytes) : '')}
       />
     </div>
   );

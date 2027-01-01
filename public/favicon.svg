@@ -1,19 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="AURON emblem">
   <defs>
-    <linearGradient id="omnidoc-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="100%" stop-color="#06B6D4" />
+    <linearGradient id="auron-a-grad" x1="20" y1="16" x2="108" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="35%" stop-color="#3B82F6" />
+      <stop offset="72%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#E879F9" />
     </linearGradient>
-    <linearGradient id="omnidoc-fold" x1="36" y1="14" x2="48" y2="26" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A5F3FC" />
-      <stop offset="100%" stop-color="#38BDF8" />
+    <linearGradient id="auron-orbit-grad" x1="12" y1="98" x2="114" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.25" />
+      <stop offset="38%" stop-color="#67E8F9" />
+      <stop offset="72%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#C084FC" />
+    </linearGradient>
+    <linearGradient id="auron-doc-grad" x1="50" y1="54" x2="78" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" />
+      <stop offset="100%" stop-color="#93C5FD" />
+    </linearGradient>
+    <linearGradient id="auron-spark-grad" x1="94" y1="16" x2="114" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="50%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#3B82F6" />
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="#0F172A" />
-  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="13.25" stroke="url(#omnidoc-bg)" stroke-width="1.5" stroke-opacity="0.7" />
-  <path d="M20 14C17.7909 14 16 15.7909 16 18V46C16 48.2091 17.7909 50 20 50H44C46.2091 50 48 48.2091 48 46V26L36 14H20Z" fill="url(#omnidoc-bg)" />
-  <path d="M36 14V22C36 24.2091 37.7909 26 40 26H48L36 14Z" fill="url(#omnidoc-fold)" />
-  <rect x="22" y="31" width="20" height="2.8" rx="1.4" fill="#F8FAFC" fill-opacity="0.95" />
-  <rect x="22" y="37" width="15" height="2.8" rx="1.4" fill="#E0F2FE" fill-opacity="0.85" />
-  <rect x="22" y="43" width="10" height="2.8" rx="1.4" fill="#BAE6FD" fill-opacity="0.75" />
+
+  <!-- Background subtle rounded badge base for favicon legibility -->
+  <rect width="128" height="128" rx="28" fill="#0B1222" />
+  <rect x="1.5" y="1.5" width="125" height="125" rx="26.5" stroke="url(#auron-a-grad)" stroke-opacity="0.28" stroke-width="2" />
+
+  <!-- Subtle back arc of orbital motion -->
+  <path
+    d="M19 88 C12 58 46 22 92 20 C100 19.5 106 21 108 24"
+    stroke="url(#auron-orbit-grad)"
+    stroke-opacity="0.45"
+    stroke-width="2.2"
+    stroke-linecap="round"
+  />
+
+  <!-- Stylized Geometric Letter A -->
+  <path
+    d="M54.5 23.5 C58.6 15.8 69.4 15.8 73.5 23.5 L103.5 96.5 C105.1 100.3 102.3 104.5 98.2 104.5 L81.8 104.5 C79.1 104.5 76.7 102.8 75.8 100.3 L68.8 81.5 L59.2 81.5 L52.2 100.3 C51.3 102.8 48.9 104.5 46.2 104.5 L29.8 104.5 C25.7 104.5 22.9 100.3 24.5 96.5 L54.5 23.5 Z"
+    fill="url(#auron-a-grad)"
+  />
+
+  <!-- Clean inner arch cutout -->
+  <path
+    d="M64 41.5 L50.5 76.5 L77.5 76.5 Z"
+    fill="#0B1222"
+  />
+
+  <!-- Folded-corner document glyph inside the A -->
+  <path
+    d="M56 54 H67.5 L74 60.5 V76.5 C74 78 72.8 79.2 71.3 79.2 H56 C54.5 79.2 53.3 78 53.3 76.5 V56.7 C53.3 55.2 54.5 54 56 54 Z"
+    fill="url(#auron-doc-grad)"
+  />
+  <path d="M67.5 54 V59.5 C67.5 60.1 67.9 60.5 68.5 60.5 H74 Z" fill="#3B82F6" fill-opacity="0.7" />
+  <rect x="57.2" y="62.2" width="12.2" height="2.4" rx="1.2" fill="#0B1222" fill-opacity="0.82" />
+  <rect x="57.2" y="67.2" width="12.2" height="2.4" rx="1.2" fill="#0B1222" fill-opacity="0.72" />
+  <rect x="57.2" y="72.2" width="8.5" height="2.4" rx="1.2" fill="#0B1222" fill-opacity="0.62" />
+
+  <!-- Ascending foreground orbital ring swoosh -->
+  <path
+    d="M17 92 C40 90 88 73 102 45 C106 37 104.5 31 99 28.5 C108 30 112.5 38 107.5 48.5 C95 75.5 48 94.5 17 96 Z"
+    fill="url(#auron-orbit-grad)"
+  />
+
+  <!-- Crisp 4-point star flare at orbital tip -->
+  <path
+    d="M104 16 L106.4 23.6 L114 26 L106.4 28.4 L104 36 L101.6 28.4 L94 26 L101.6 23.6 Z"
+    fill="url(#auron-spark-grad)"
+  />
 </svg>

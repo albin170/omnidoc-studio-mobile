@@ -39,7 +39,7 @@ import { captureDocumentPhoto, isNativePlatform, registerAppLifecycle } from './
 import { CloudProjectDetail, MobileSubView, MobileTab } from './types';
 
 const TAB_TITLES: Record<MobileTab, string> = {
-  dashboard: 'OmniDoc Studio',
+  dashboard: 'AURON',
   documents: 'Documents & Projects',
   tools: 'Document Studios',
   workspace: 'Team Workspaces',
@@ -57,7 +57,7 @@ const SUBVIEW_TITLES: Record<Exclude<MobileSubView, 'none'>, string> = {
   notifications: 'Notifications',
   settings: 'Account Settings',
   admin: 'Admin Console',
-  ai_assistant: 'AI Assistant',
+  ai_assistant: 'AURON Intelligence',
 };
 
 const ACTIVE_STUDIO_VIEWS = new Set<MobileSubView>([
@@ -572,7 +572,7 @@ const MobileShell: React.FC = () => {
         <div className="p-3 rounded-2xl glass-liquid animate-pulse">
           <OmniDocLogo size={40} />
         </div>
-        <p className="text-xs font-medium tracking-wide">Initializing Secure Vault...</p>
+        <p className="text-xs font-medium tracking-wide">Initializing AURON Secure Vault...</p>
       </div>
     );
   }

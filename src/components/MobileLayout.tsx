@@ -28,7 +28,9 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { SoulframeMark } from './AuronBrand';
 import { OmniDocLogo } from './OmniDocLogo';
+import { AURON_BRAND } from '../services/brandConfig';
 import { DirectUpdateInfo } from '../services/appUpdateService';
 import {
   applyThemeMode,
@@ -302,7 +304,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
-          <OmniDocLogo size={30} showText subtitle="Mobile Workspace" />
+          <OmniDocLogo size={30} showText subtitle={AURON_BRAND.techCategory} />
           <button
             type="button"
             onClick={() => setDrawerOpen(false)}
@@ -316,7 +318,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
         {userSummary?.email && (
           <div className="mx-3 mt-3 p-3 rounded-2xl glass-liquid space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-bold truncate">{userSummary.fullName || 'OmniDoc User'}</p>
+              <p className="text-sm font-bold truncate">{userSummary.fullName || 'AURON User'}</p>
               {userSummary.planTier && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase glass-pill-active">
                   {userSummary.planTier}
@@ -441,6 +443,10 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
               <span>Sign Out</span>
             </button>
           )}
+
+          <div className="pt-1 flex items-center justify-center">
+            <SoulframeMark size={13} showPrefix />
+          </div>
         </div>
       </aside>
     </div>
@@ -615,7 +621,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
               )}
               <div className="min-w-0">
                 <p className="text-[10px] font-mono-code uppercase tracking-wider text-sky-400 leading-none">
-                  OmniDoc / {activeTab}
+                  AURON / {activeTab}
                 </p>
                 <h1 className="font-display text-sm font-bold tracking-tight truncate mt-0.5">{title}</h1>
               </div>

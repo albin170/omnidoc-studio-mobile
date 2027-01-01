@@ -16,11 +16,13 @@ import {
   Redo2,
   Search,
   Share2,
+  Sparkles,
   Underline,
   Undo2,
   Upload,
   X,
 } from 'lucide-react';
+import { AuronAssistantPanel } from '../components/AuronAssistantPanel';
 import { useAuth } from '../context/AuthContext';
 import { escapeHtml } from '../engines/converter';
 import {
@@ -43,7 +45,7 @@ export interface WordStudioScreenProps {
 
 const DEFAULT_DOCUMENT_HTML = sanitizeHtml(`
 <h1>Project Brief</h1>
-<p>Write, format, and export rich documents directly on your device or sync them to your OmniDoc cloud workspace.</p>
+<p>Write, format, and export rich documents directly on your device or sync them to your AURON cloud workspace.</p>
 <h2>Key Highlights</h2>
 <ul>
   <li>Offline-first rich text editing with XSS-safe HTML sanitization.</li>
@@ -133,6 +135,7 @@ export const WordStudioScreen: React.FC<WordStudioScreenProps> = ({
 }) => {
   const { isOnline } = useAuth();
   const [title, setTitle] = useState('Untitled_Document');
+  const [auronOpen, setAuronOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<'docx' | 'pdf' | 'txt' | 'html'>('docx');
   const [wordsCount, setWordsCount] = useState(0);
   const [charsCount, setCharsCount] = useState(0);
@@ -398,6 +401,15 @@ export const WordStudioScreen: React.FC<WordStudioScreenProps> = ({
         >
           <CloudUpload className="w-4 h-4" />
           <span>{cloudProjectId ? 'Update' : 'Sync'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAuronOpen(true)}
+          className="h-10 px-2.5 rounded-xl auron-badge border text-xs font-semibold flex items-center gap-1 shrink-0"
+          aria-label="Open AURON Assistant"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+          <span>AURON</span>
         </button>
       </div>
 
@@ -692,6 +704,18 @@ export const WordStudioScreen: React.FC<WordStudioScreenProps> = ({
           </button>
         </div>
       </div>
+
+      <AuronAssistantPanel
+        studio="word"
+        documentTitle={title}
+        isOpen={auronOpen}
+        onClose={() => setAuronOpen(false)}
+        getDocumentText={() => editorRef.current?.innerText || editorRef.current?.textContent || ''}
+        onApplyReviewedText={(reviewedText) => {
+          setEditorContent(reviewedText, false);
+          onToast('success', 'Applied AURON reviewed text to document.');
+        }}
+      />
     </div>
   );
 };

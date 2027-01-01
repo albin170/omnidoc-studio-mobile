@@ -67,7 +67,7 @@ export const HistoryScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'err
       await apiClient.submitJob(newTitle.trim(), newObjective.trim(), selectedDocId ? [selectedDocId] : []);
       setNewTitle('');
       setNewObjective('');
-      onToast('success', 'Autonomous job submitted to OmniDoc backend.');
+      onToast('success', 'Autonomous job submitted to AURON backend.');
       await loadHistory();
     } catch (err: any) {
       onToast('error', err?.message || 'Failed to submit job');
@@ -320,7 +320,7 @@ export const HistoryScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'err
         title="Cancel Processing Job?"
         message={
           jobToCancel
-            ? `Stop "${jobToCancel.title}" on the OmniDoc backend? In-progress steps will halt.`
+            ? `Stop "${jobToCancel.title}" on the AURON backend? In-progress steps will halt.`
             : ''
         }
         confirmLabel="Cancel Job"

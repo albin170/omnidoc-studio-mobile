@@ -64,7 +64,7 @@ describe('Mobile React UI Components & Security Guards', () => {
 
     render(<AuthScreen />);
 
-    expect(screen.getByRole('heading', { name: /OmniDoc Studio/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /AURON/i })).toBeTruthy();
 
     // Switch to Register tab and confirm consent checkboxes appear
     fireEvent.click(screen.getByRole('tab', { name: 'Register' }));

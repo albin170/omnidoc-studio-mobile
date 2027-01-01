@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, Mail, Server, ShieldAlert, UserPlus } from 'lucide-react';
-import { OmniDocLogo } from '../components/OmniDocLogo';
+import { AuronEmblem, AuronWordmark, SoulframeMark } from '../components/AuronBrand';
+import { AURON_BRAND } from '../services/brandConfig';
 import { DEFAULT_URLS, envManager } from '../config/env';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
@@ -132,16 +133,20 @@ export const AuthScreen: React.FC = () => {
 
   return (
     <div className="min-h-full omnidoc-canvas text-[var(--text-primary)] px-5 pt-safe pb-safe flex flex-col justify-center">
-      <div className="w-full max-w-md mx-auto space-y-5 py-6">
-        {/* Website-Matched Brand Hero */}
-        <div className="text-center space-y-2.5 flex flex-col items-center">
-          <div className="p-3 rounded-2xl glass-liquid inline-flex items-center justify-center">
-            <OmniDocLogo size={42} />
+      <div className="w-full max-w-md mx-auto space-y-4 py-4 auron-auth-wrap">
+        {/* AURON Brand Hero */}
+        <div className="text-center space-y-2 flex flex-col items-center">
+          <div className="p-3 rounded-2xl auron-surface border inline-flex items-center justify-center">
+            <AuronEmblem size={46} animated />
           </div>
-          <div className="space-y-1">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight">OmniDoc Studio</h1>
+          <div className="space-y-1 flex flex-col items-center">
+            <h1 className="sr-only">AURON</h1>
+            <AuronWordmark height={22} />
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] auron-accent-text">
+              {AURON_BRAND.techCategory}
+            </p>
             <p className="text-xs text-[var(--text-secondary)]">
-              Liquid-Glass Document Workspace · Shared Enterprise Backend
+              {AURON_BRAND.tagline}
             </p>
           </div>
         </div>
@@ -398,7 +403,7 @@ export const AuthScreen: React.FC = () => {
               : mode === 'login'
                 ? adminMode
                   ? 'Sign In as Administrator'
-                  : 'Sign In to OmniDoc'
+                  : 'Sign In to AURON'
                 : mode === 'register'
                   ? 'Create Shared Account'
                   : resetRequested
@@ -418,6 +423,10 @@ export const AuthScreen: React.FC = () => {
             </button>
           )}
         </form>
+
+        <div className="flex items-center justify-center pt-1">
+          <SoulframeMark size={14} showPrefix />
+        </div>
 
         {/* Backend Environment Selector */}
         <div className="glass-card rounded-2xl p-3">

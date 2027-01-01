@@ -36,7 +36,7 @@ export const AiAssistantScreen: React.FC<{ onToast: (type: 'info' | 'success' | 
     e.preventDefault();
     if (!prompt.trim()) return;
     if (!isOnline) {
-      onToast('error', 'AI querying requires connectivity to the OmniDoc backend.');
+      onToast('error', 'AI querying requires connectivity to the AURON backend.');
       return;
     }
     const q = prompt.trim();
@@ -84,7 +84,7 @@ export const AiAssistantScreen: React.FC<{ onToast: (type: 'info' | 'success' | 
             onClick={() => setMode('agent')}
             className={`py-2 rounded-lg text-xs font-semibold ${mode === 'agent' ? 'bg-violet-600 text-white' : 'text-slate-400'}`}
           >
-            OmniCore Agent
+            AURON Agent
           </button>
         </div>
 
@@ -113,7 +113,7 @@ export const AiAssistantScreen: React.FC<{ onToast: (type: 'info' | 'success' | 
         {messages.length === 0 ? (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
             <Sparkles className="w-7 h-7 mx-auto mb-2 text-violet-400" />
-            Ask a question about your uploaded documents or trigger an OmniCore agent analysis.
+            Ask a question about your uploaded documents or trigger an AURON agent analysis.
           </div>
         ) : (
           messages.map((m, idx) => (

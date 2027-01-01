@@ -20,6 +20,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
+import { AuronIntroSection } from '../components/AuronBrand';
 import { useAuth } from '../context/AuthContext';
 import { formatFileSize } from '../engines/formatDetector';
 import { apiClient } from '../services/apiClient';
@@ -532,7 +533,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             className="col-span-2 p-3.5 rounded-[24px] glass-liquid border border-sky-400/35 flex flex-col justify-between text-left"
           >
             <Sparkles className="w-6 h-6 text-sky-300" />
-            <p className="font-display text-xs font-extrabold leading-tight">Ask OmniCore AI</p>
+            <p className="font-display text-xs font-extrabold leading-tight">Ask AURON Intelligence</p>
           </button>
         </div>
 
@@ -604,7 +605,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-              OmniDoc Mobile Workspace
+              AURON · Intelligent Document Technology
             </p>
             <h2 className="font-display text-xl font-extrabold tracking-tight truncate mt-0.5">
               Welcome back, {firstName}
@@ -648,6 +649,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       </section>
 
       {maintenanceAndAnnouncement}
+
+      <AuronIntroSection variant="compact" />
 
       <div className="glass-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between text-xs gap-2">
@@ -794,7 +797,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold">OmniCore AI &amp; Document Q&amp;A</p>
+              <p className="text-sm font-semibold">AURON Intelligence &amp; Document Q&amp;A</p>
               <p className="text-[11px] text-[var(--text-secondary)] truncate">
                 Query indexed documents or run agent workflows
               </p>

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 100" fill="none" role="img" aria-label="AURON — Intelligent Document Technology">
+  <defs>
+    <linearGradient id="ald-a" x1="12" y1="12" x2="88" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="38%" stop-color="#3B82F6" />
+      <stop offset="76%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#E879F9" />
+    </linearGradient>
+    <linearGradient id="ald-orbit" x1="8" y1="78" x2="92" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.3" />
+      <stop offset="45%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <linearGradient id="ald-word" x1="116" y1="18" x2="395" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="52%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Emblem -->
+  <g transform="translate(8 6) scale(0.68)">
+    <path d="M54.5 23.5 C58.6 15.8 69.4 15.8 73.5 23.5 L103.5 96.5 C105.1 100.3 102.3 104.5 98.2 104.5 L81.8 104.5 C79.1 104.5 76.7 102.8 75.8 100.3 L68.8 81.5 L59.2 81.5 L52.2 100.3 C51.3 102.8 48.9 104.5 46.2 104.5 L29.8 104.5 C25.7 104.5 22.9 100.3 24.5 96.5 L54.5 23.5 Z" fill="url(#ald-a)" />
+    <path d="M64 41.5 L50.5 76.5 L77.5 76.5 Z" fill="#0B1222" />
+    <path d="M56 54 H67.5 L74 60.5 V76.5 C74 78 72.8 79.2 71.3 79.2 H56 C54.5 79.2 53.3 78 53.3 76.5 V56.7 C53.3 55.2 54.5 54 56 54 Z" fill="#E0F2FE" />
+    <rect x="57.2" y="62.2" width="12.2" height="2.4" rx="1.2" fill="#0B1222" fill-opacity="0.82" />
+    <rect x="57.2" y="67.2" width="12.2" height="2.4" rx="1.2" fill="#0B1222" fill-opacity="0.72" />
+    <rect x="57.2" y="72.2" width="8.5" height="2.4" rx="1.2" fill="#0B1222" fill-opacity="0.62" />
+    <path d="M17 92 C40 90 88 73 102 45 C106 37 104.5 31 99 28.5 C108 30 112.5 38 107.5 48.5 C95 75.5 48 94.5 17 96 Z" fill="url(#ald-orbit)" />
+    <path d="M104 16 L106.4 23.6 L114 26 L106.4 28.4 L104 36 L101.6 28.4 L94 26 L101.6 23.6 Z" fill="#67E8F9" />
+  </g>
+
+  <!-- Geometric AURON Wordmark (chevron A, U, R, O with star, N) -->
+  <g transform="translate(114 20)" stroke="url(#ald-word)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- A (chevron) -->
+    <path d="M2 38 L21 5 L40 38" />
+    <!-- U -->
+    <path d="M62 5 V24 C62 34 69 38 79 38 C89 38 96 34 96 24 V5" />
+    <!-- R -->
+    <path d="M120 38 V5 H139 C149 5 154 10 154 17 C154 24 149 28 139 28 H120" />
+    <path d="M137 28 L155 38" />
+    <!-- O -->
+    <rect x="178" y="5" width="44" height="33" rx="16.5" />
+    <!-- N -->
+    <path d="M246 38 V5 L283 38 V5" />
+  </g>
+  <!-- Star flare inside O -->
+  <path d="M314 35.5 L315.9 41 L321.5 42.5 L315.9 44 L314 49.5 L312.1 44 L306.5 42.5 L312.1 41 Z" fill="#38BDF8" />
+
+  <!-- Subtitle -->
+  <text x="116" y="80" fill="#94A3B8" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="500" letter-spacing="3.6">
+    INTELLIGENT DOCUMENT TECHNOLOGY
+  </text>
+</svg>

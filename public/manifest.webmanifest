@@ -1,7 +1,7 @@
 {
-  "name": "OmniDoc Studio Mobile",
-  "short_name": "OmniDoc",
-  "description": "Mobile Document Engineering workspace synced with OmniDoc Studio.",
+  "name": "AURON",
+  "short_name": "AURON",
+  "description": "AURON Intelligent Document Technology mobile workspace by soulframe.origin.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

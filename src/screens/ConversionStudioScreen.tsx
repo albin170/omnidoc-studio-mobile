@@ -163,7 +163,7 @@ export const ConversionStudioScreen: React.FC<ConversionStudioScreenProps> = ({ 
     try {
       if (executionMode === 'cloud') {
         if (!isOnline) throw new Error('Cloud conversion requires network connectivity.');
-        setJobStep(jobId, 'Uploading source file to OmniDoc Vault...');
+        setJobStep(jobId, 'Uploading source file to AURON Vault...');
         const uploaded = await apiClient.uploadDocument(
           job.sourceFile,
           (p) => {

@@ -12,9 +12,11 @@ import {
   Repeat,
   ScanText,
   Share2,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { AuronAssistantPanel } from '../components/AuronAssistantPanel';
 import { useAuth } from '../context/AuthContext';
 import { createDocxBlob } from '../engines/docxService';
 import { formatFileSize } from '../engines/formatDetector';
@@ -53,6 +55,7 @@ export const OcrImageStudioScreen: React.FC<{
   const [activeMode, setActiveMode] = useState<'scan' | 'ocr' | 'image'>('scan');
   const [busy, setBusy] = useState(false);
   const [statusLabel, setStatusLabel] = useState('');
+  const [auronOpen, setAuronOpen] = useState(false);
 
   // Multi-page scan queue
   const [scanPages, setScanPages] = useState<ScanPageItem[]>([]);
@@ -375,23 +378,34 @@ export const OcrImageStudioScreen: React.FC<{
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="grid grid-cols-3 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
-        {[
-          { id: 'scan', label: 'Multi-Scan' },
-          { id: 'ocr', label: 'OCR Text' },
-          { id: 'image', label: 'Image Lab' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveMode(t.id as 'scan' | 'ocr' | 'image')}
-            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-              activeMode === t.id ? 'bg-indigo-600 text-white' : 'text-slate-400'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="flex items-center gap-2">
+        <div className="flex-1 grid grid-cols-3 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
+          {[
+            { id: 'scan', label: 'Multi-Scan' },
+            { id: 'ocr', label: 'OCR Text' },
+            { id: 'image', label: 'Image Lab' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveMode(t.id as 'scan' | 'ocr' | 'image')}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                activeMode === t.id ? 'bg-indigo-600 text-white' : 'text-slate-400'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setAuronOpen(true)}
+          className="h-10 px-2.5 rounded-xl auron-badge border text-xs font-semibold flex items-center gap-1 shrink-0"
+          aria-label="Open AURON Assistant"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+          <span>AURON</span>
+        </button>
       </div>
 
       {activeMode === 'scan' && (
@@ -808,6 +822,14 @@ export const OcrImageStudioScreen: React.FC<{
           </button>
         </div>
       )}
+
+      <AuronAssistantPanel
+        studio="ocr"
+        documentTitle={ocrSourceName || 'OCR Document'}
+        isOpen={auronOpen}
+        onClose={() => setAuronOpen(false)}
+        getDocumentText={() => ocrResult?.text || ''}
+      />
     </div>
   );
 };

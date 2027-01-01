@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { initDeviceAdaptation } from './services/deviceService';
 import {
   applyLayoutVariant,
   applyThemeMode,
@@ -10,6 +11,7 @@ import {
 } from './theme/designTokens';
 import './index.css';
 
+initDeviceAdaptation();
 applyThemeMode(getStoredThemeMode());
 applyLayoutVariant(getStoredLayoutVariant());
 void hydrateStoredLayoutVariant();

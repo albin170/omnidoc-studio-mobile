@@ -1,5 +1,12 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.5.0] — AURON Rebrand, Multi-Device Adaptation & AURON Assistant Across 5 Studios (`versionCode: 9`)
+
+- **AURON Brand Evolution (`soulframe.origin`):** Adopted official AURON brand identity (`src/services/brandConfig.ts`, `src/components/AuronBrand.tsx`, `public/brand/*.svg`, `public/favicon.svg`, `index.html`, `manifest.webmanifest`, Android `strings.xml`), rebranding visible UI strings exclusively to **AURON** (`Intelligent Document Technology`, tagline `Beyond Documents. Beyond Limits.`, attribution `Developed by soulframe.origin`) while preserving internal technical identifiers (`studio.omnidoc.mobile`, `omnidoc://`, backend API paths) for seamless in-place phone upgrades.
+- **AURON Hybrid Intelligence Across 5 Mobile Studios:** Added `src/services/auronService.ts` (`/api/v1/auron/{status,summarize,extract,classify,correct,analyze,ask-document,chat}`) and mobile-friendly `src/components/AuronAssistantPanel.tsx` slide-over sheet wired into **PDF Studio**, **Word Studio** (with Review & Apply suggested text), **Slides Studio**, **Excel Sheets Studio**, and **OCR & Image Studio**.
+- **Multi-Device Adaptive System:** Added `src/services/deviceService.ts` classifying `mobile`/`tablet`/`laptop`/`desktop` + `compactHeight` at boot (`src/main.tsx`) with compact-viewport auth spacing.
+- **Verification:** Added `src/tests/auron.test.tsx`; aligned `AuthScreen` test heading to `AURON`.
+
 ## [2.4.1] — In-App Google Sign-In via Chrome Custom Tabs & Automatic Return (`versionCode: 8`)
 
 - **Android In-App Chrome Custom Tabs (`InAppAuthPlugin.java` + `androidx.browser:browser:1.8.0`):** Launches Google OAuth inside an in-app Custom Tab overlay styled to `#080D18` within the current `MainActivity` task so completing or cancelling Google Sign-In returns directly into OmniDoc Studio Mobile instead of leaving the user stuck on the web app in an external browser.

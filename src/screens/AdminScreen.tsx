@@ -390,7 +390,7 @@ export const AdminScreen: React.FC<{ onToast: (type: 'info' | 'success' | 'error
         title="Suspend User Account?"
         message={
           suspendTarget
-            ? `Suspend ${suspendTarget.email}? They will immediately lose access to the OmniDoc backend until reactivated.`
+            ? `Suspend ${suspendTarget.email}? They will immediately lose access to the AURON backend until reactivated.`
             : ''
         }
         confirmLabel="Suspend User"

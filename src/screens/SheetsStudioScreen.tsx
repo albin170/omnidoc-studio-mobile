@@ -15,6 +15,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { AuronAssistantPanel } from '../components/AuronAssistantPanel';
 import { useAuth } from '../context/AuthContext';
 import {
   columnIndexToLetter,
@@ -98,6 +99,7 @@ export const SheetsStudioScreen: React.FC<SheetsStudioScreenProps> = ({
 }) => {
   const { isOnline } = useAuth();
   const [title, setTitle] = useState('Mobile_Workbook');
+  const [auronOpen, setAuronOpen] = useState(false);
   const [sheetNames, setSheetNames] = useState<string[]>(['Sheet1']);
   const [activeSheet, setActiveSheet] = useState('Sheet1');
   const [sheets, setSheets] = useState<Record<string, (string | number)[][]>>({ Sheet1: makeBlankSheet() });
@@ -436,6 +438,15 @@ export const SheetsStudioScreen: React.FC<SheetsStudioScreenProps> = ({
           <CloudUpload className="w-4 h-4" />
           <span>{cloudProjectId ? 'Update' : 'Sync'}</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setAuronOpen(true)}
+          className="h-10 px-2.5 rounded-xl auron-badge border text-xs font-semibold flex items-center gap-1 shrink-0"
+          aria-label="Open AURON Assistant"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+          <span>AURON</span>
+        </button>
       </div>
 
       {cloudProjectId && (
@@ -715,6 +726,19 @@ export const SheetsStudioScreen: React.FC<SheetsStudioScreenProps> = ({
           </button>
         </div>
       </div>
+
+      <AuronAssistantPanel
+        studio="excel"
+        documentTitle={title}
+        isOpen={auronOpen}
+        onClose={() => setAuronOpen(false)}
+        getDocumentText={() =>
+          activeData
+            .map((row) => row.map((cell) => String(cell ?? '')).join('\t'))
+            .filter((line) => line.trim().length > 0)
+            .join('\n')
+        }
+      />
     </div>
   );
 };

@@ -14,10 +14,12 @@ import {
   Play,
   Plus,
   Share2,
+  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { AuronAssistantPanel } from '../components/AuronAssistantPanel';
 import { useAuth } from '../context/AuthContext';
 import { convertSlidesToPdf, createPresentationBlob, extractTextFromPptxFile } from '../engines/pptxService';
 import { apiClient } from '../services/apiClient';
@@ -51,7 +53,7 @@ function createDefaultSlides(): SlideItem[] {
         {
           id: `el-${Date.now()}-1`,
           type: 'title',
-          content: 'OmniDoc Presentation',
+          content: 'AURON Presentation',
           x: 8,
           y: 22,
           width: 84,
@@ -113,6 +115,7 @@ export const SlidesStudioScreen: React.FC<SlidesStudioScreenProps> = ({
 }) => {
   const { isOnline, isAdmin } = useAuth();
   const [deckTitle, setDeckTitle] = useState('Mobile_Presentation');
+  const [auronOpen, setAuronOpen] = useState(false);
   const [slides, setSlides] = useState<SlideItem[]>(() => createDefaultSlides());
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPresenting, setIsPresenting] = useState(false);
@@ -491,6 +494,14 @@ export const SlidesStudioScreen: React.FC<SlidesStudioScreenProps> = ({
           title="Presentation Templates"
         >
           <LayoutTemplate className="w-4 h-4 text-sky-400" /> Templates
+        </button>
+        <button
+          type="button"
+          onClick={() => setAuronOpen(true)}
+          className="h-10 px-2.5 rounded-xl auron-badge border text-xs font-semibold flex items-center gap-1 shrink-0"
+          aria-label="Open AURON Assistant"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-sky-400" /> AURON
         </button>
         <button
           type="button"
@@ -948,6 +959,21 @@ export const SlidesStudioScreen: React.FC<SlidesStudioScreenProps> = ({
           </div>
         </div>
       )}
+
+      <AuronAssistantPanel
+        studio="slides"
+        documentTitle={deckTitle}
+        isOpen={auronOpen}
+        onClose={() => setAuronOpen(false)}
+        getDocumentText={() =>
+          slides
+            .map(
+              (s, idx) =>
+                `Slide ${idx + 1}: ${s.title}\n${s.elements.map((el) => el.content).filter(Boolean).join('\n')}`
+            )
+            .join('\n\n')
+        }
+      />
     </div>
   );
 };
