@@ -1,5 +1,10 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.5.1] — Official AURON Launcher Icons, Splash Screens & CI Rate-Limit Isolation (`versionCode: 10`)
+
+- **Native AURON App Icons & Splash Screens (`scripts/generate-auron-icons.py`):** Regenerated all Android `mipmap-{mdpi..xxxhdpi}` (`ic_launcher`, `ic_launcher_round`, transparent adaptive `ic_launcher_foreground` at 62% safe-zone scale), `ic_launcher_background` (`#080D18`), Android splash screens (`drawable*/splash.png`), PWA icons (`pwa-192.png`, `pwa-512.png`, `apple-touch-icon.png`), and iOS `AppIcon-512@2x.png` (`1024x1024` opaque) directly from the official `public/brand/auron-emblem.svg`.
+- **Shared Backend CI Fix (`omnidoc-studio/backend/tests/conftest.py`):** Reset in-memory rate-limit counters between pytest tests (`clear_rate_limits()`) so CI no longer hits `429 Too Many Requests` across the full 167-test suite.
+
 ## [2.5.0] — AURON Rebrand, Multi-Device Adaptation & AURON Assistant Across 5 Studios (`versionCode: 9`)
 
 - **AURON Brand Evolution (`soulframe.origin`):** Adopted official AURON brand identity (`src/services/brandConfig.ts`, `src/components/AuronBrand.tsx`, `public/brand/*.svg`, `public/favicon.svg`, `index.html`, `manifest.webmanifest`, Android `strings.xml`), rebranding visible UI strings exclusively to **AURON** (`Intelligent Document Technology`, tagline `Beyond Documents. Beyond Limits.`, attribution `Developed by soulframe.origin`) while preserving internal technical identifiers (`studio.omnidoc.mobile`, `omnidoc://`, backend API paths) for seamless in-place phone upgrades.
