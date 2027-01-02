@@ -138,12 +138,19 @@ def main() -> int:
         ("drawable-port-mdpi", 320, 480),
         ("drawable-port-hdpi", 480, 800),
         ("drawable-port-xhdpi", 720, 1280),
+        ("drawable-port-xxhdpi", 960, 1600),
+        ("drawable-port-xxxhdpi", 1280, 1920),
         ("drawable-land-mdpi", 480, 320),
         ("drawable-land-hdpi", 800, 480),
         ("drawable-land-xhdpi", 1280, 720),
+        ("drawable-land-xxhdpi", 1600, 960),
+        ("drawable-land-xxxhdpi", 1920, 1280),
     ]
     for folder, w, h in splash_targets:
         save_png(render_splash(fg_renderer, w, h), RES_DIR / folder / "splash.png")
+
+    # Keep public/favicon.svg identical to canonical AURON emblem
+    (PUBLIC_DIR / "favicon.svg").write_text(SVG_PATH.read_text(encoding="utf-8"), encoding="utf-8")
 
     # PWA icons (opaque solid midnight #080D18 for crisp maskable & iOS home-screen badges)
     save_png(render_bg_icon(fg_renderer, 192, 0.78, "square", opaque=True), PUBLIC_DIR / "pwa-192.png")

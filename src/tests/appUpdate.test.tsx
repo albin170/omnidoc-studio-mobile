@@ -205,6 +205,54 @@ describe('Direct In-App Update Delivery & OTA Bundle Sync', () => {
     expect(setServerBasePathMock).not.toHaveBeenCalled();
   });
 
+  it('prefers signed APK upgrade over OTA bundle when native versionCode increased', async () => {
+    const htmlContent = '<!doctype html><html><body>v2.5.2</body></html>';
+    const htmlSha = createHash('sha256').update(htmlContent, 'utf8').digest('hex').toLowerCase();
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            appId: 'studio.omnidoc.mobile',
+            version: '2.5.2',
+            versionCode: 11,
+            commitSha: 'newapk1',
+            files: [{ path: 'index.html', sha256: htmlSha, sizeBytes: htmlContent.length }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            tag_name: 'v2.5.2',
+            html_url: 'https://github.com/albin170/omnidoc-studio-mobile/releases/tag/v2.5.2',
+            body: '- **Version Code:** `11`\n- **APK SHA-256:** `1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef`',
+            assets: [
+              {
+                name: 'omnidoc-studio-v2.5.2.apk',
+                browser_download_url:
+                  'https://github.com/albin170/omnidoc-studio-mobile/releases/download/v2.5.2/omnidoc-studio-v2.5.2.apk',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const result = await checkForAppUpdate({
+      native: true,
+      apiBaseUrl: '',
+      currentBuild: { version: '2.5.0', versionCode: 9, commitSha: 'oldapk0' },
+    });
+
+    expect(result.updateAvailable).toBe(true);
+    expect(result.deliveryMode).toBe('signed_apk_install');
+    expect(result.latestVersion).toBe('2.5.2');
+    expect(result.latestVersionCode).toBe(11);
+    expect(result.apkDownloadUrl).toContain('omnidoc-studio-v2.5.2.apk');
+  });
+
   it('detects newer signed Android APK releases when OTA manifest is unavailable', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))

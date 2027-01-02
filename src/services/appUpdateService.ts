@@ -473,7 +473,11 @@ export async function checkForAppUpdate(options?: {
     }
   }
 
-  // Native Path 3: True Over-The-Air SHA-256 verified web bundle from Vercel
+  // Native Path 3: True Over-The-Air SHA-256 verified web bundle from Vercel.
+  // When the remote native versionCode is higher, keep it as a fallback and let
+  // Native Path 4 (GitHub Releases / Download Center) deliver the signed APK
+  // so native launcher icons, splash screens, and plugins actually upgrade.
+  let pendingOtaUpdate: DirectUpdateInfo | null = null;
   try {
     const otaRes = await fetchWithTimeout(`${OTA_ORIGIN}/ota-manifest.json?t=${Date.now()}`, {
       cache: 'no-store',
@@ -498,7 +502,7 @@ export async function checkForAppUpdate(options?: {
       );
 
       if (hasIndex && (semverNewer || codeNewer || commitChanged) && latestCommitSha !== appliedSha) {
-        return {
+        const otaCandidate: DirectUpdateInfo = {
           currentVersion: current.version,
           currentVersionCode: current.versionCode,
           currentCommitSha: current.commitSha,
@@ -515,6 +519,10 @@ export async function checkForAppUpdate(options?: {
           otaManifest: manifest,
           notes: 'Live Over-The-Air bundle ready for instant SHA-256 verified sync.',
         };
+        if (!codeNewer) {
+          return otaCandidate;
+        }
+        pendingOtaUpdate = otaCandidate;
       }
     }
   } catch {
@@ -549,23 +557,25 @@ export async function checkForAppUpdate(options?: {
             compareSemver(latestVersion, current.version) > 0)
       );
 
-      return {
-        currentVersion: current.version,
-        currentVersionCode: current.versionCode,
-        currentCommitSha: current.commitSha,
-        latestVersion,
-        latestVersionCode,
-        latestCommitSha: null,
-        updateAvailable,
-        deliveryMode: 'signed_apk_install',
-        installChannel,
-        checkedAt,
-        releaseUrl,
-        apkDownloadUrl,
-        apkSha256,
-        apkSizeBytes: apkAsset?.size ?? null,
-        notes: rel.body || null,
-      };
+      if (updateAvailable || !pendingOtaUpdate) {
+        return {
+          currentVersion: current.version,
+          currentVersionCode: current.versionCode,
+          currentCommitSha: current.commitSha,
+          latestVersion,
+          latestVersionCode,
+          latestCommitSha: null,
+          updateAvailable,
+          deliveryMode: 'signed_apk_install',
+          installChannel,
+          checkedAt,
+          releaseUrl,
+          apkDownloadUrl,
+          apkSha256,
+          apkSizeBytes: apkAsset?.size ?? null,
+          notes: rel.body || null,
+        };
+      }
     }
   } catch {
     // Fallback to Download Center verified index below
@@ -598,27 +608,33 @@ export async function checkForAppUpdate(options?: {
               compareSemver(latestVersion, current.version) > 0)
         );
 
-        return {
-          currentVersion: current.version,
-          currentVersionCode: current.versionCode,
-          currentCommitSha: current.commitSha,
-          latestVersion,
-          latestVersionCode,
-          latestCommitSha: null,
-          updateAvailable,
-          deliveryMode: 'signed_apk_install',
-          installChannel,
-          checkedAt,
-          releaseUrl: latest.htmlUrl || RELEASE_PAGE_FALLBACK,
-          apkDownloadUrl,
-          apkSha256: latest.apk?.sha256 || null,
-          apkSizeBytes: latest.apk?.sizeBytes ?? null,
-          notes: latest.notes || null,
-        };
+        if (updateAvailable || !pendingOtaUpdate) {
+          return {
+            currentVersion: current.version,
+            currentVersionCode: current.versionCode,
+            currentCommitSha: current.commitSha,
+            latestVersion,
+            latestVersionCode,
+            latestCommitSha: null,
+            updateAvailable,
+            deliveryMode: 'signed_apk_install',
+            installChannel,
+            checkedAt,
+            releaseUrl: latest.htmlUrl || RELEASE_PAGE_FALLBACK,
+            apkDownloadUrl,
+            apkSha256: latest.apk?.sha256 || null,
+            apkSizeBytes: latest.apk?.sizeBytes ?? null,
+            notes: latest.notes || null,
+          };
+        }
       }
     }
   } catch {
     // keep safe no-update fallback
+  }
+
+  if (pendingOtaUpdate) {
+    return pendingOtaUpdate;
   }
 
   return {

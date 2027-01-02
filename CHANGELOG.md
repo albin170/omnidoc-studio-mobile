@@ -1,5 +1,12 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.5.2] — Complete Android/Web Shortcut Icons, Monochrome Themed Icon & APK Updater Precedence (`versionCode: 11`)
+
+- **High-DPI Splash Screens & Android 12+ SplashScreen Theme:** Added missing `xxhdpi`/`xxxhdpi` portrait & landscape AURON splash screens in `scripts/generate-auron-icons.py` and configured `windowSplashScreenBackground`, `windowSplashScreenAnimatedIcon`, and `postSplashScreenTheme` in `styles.xml`.
+- **Android 13+ Monochrome Themed Icon & Cleanup:** Removed stale default Android robot `drawable-v24/ic_launcher_foreground.xml`, added `drawable/ic_launcher_monochrome.xml` (AURON vector silhouette inside the 66dp safe zone), and wired `<monochrome>` into both `ic_launcher.xml` and `ic_launcher_round.xml`.
+- **PWA Shortcut Cache Busting:** Bumped `sw.js` cache to `auron-mobile-pwa-v3`, synced `public/favicon.svg` from `public/brand/auron-emblem.svg`, split `any`/`maskable` entries in `manifest.webmanifest` on `#080D18`, and added `?v=252` icon links in `index.html`.
+- **Native APK Updater Precedence (`appUpdateService.ts`):** When `ota-manifest.json` reports a higher native `versionCode`, defer OTA fallback and check GitHub Releases / Download Center first so users receive the signed APK upgrade containing native icon/splash/plugin changes.
+
 ## [2.5.1] — Official AURON Launcher Icons, Splash Screens & CI Rate-Limit Isolation (`versionCode: 10`)
 
 - **Native AURON App Icons & Splash Screens (`scripts/generate-auron-icons.py`):** Regenerated all Android `mipmap-{mdpi..xxxhdpi}` (`ic_launcher`, `ic_launcher_round`, transparent adaptive `ic_launcher_foreground` at 62% safe-zone scale), `ic_launcher_background` (`#080D18`), Android splash screens (`drawable*/splash.png`), PWA icons (`pwa-192.png`, `pwa-512.png`, `apple-touch-icon.png`), and iOS `AppIcon-512@2x.png` (`1024x1024` opaque) directly from the official `public/brand/auron-emblem.svg`.

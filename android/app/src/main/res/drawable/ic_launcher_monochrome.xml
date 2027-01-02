@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- AURON emblem paths scaled 0.5x into centered 64x64 safe zone inside 108x108 -->
+    <group
+        android:translateX="22"
+        android:translateY="22"
+        android:scaleX="0.5"
+        android:scaleY="0.5">
+        <!-- Back orbital arc -->
+        <path
+            android:pathData="M19,88 C12,58 46,22 92,20 C100,19.5 106,21 108,24"
+            android:strokeColor="#FFFFFF"
+            android:strokeAlpha="0.55"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+        <!-- Geometric Letter A with punched inner arch cutout (evenOdd) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M54.5,23.5 C58.6,15.8 69.4,15.8 73.5,23.5 L103.5,96.5 C105.1,100.3 102.3,104.5 98.2,104.5 L81.8,104.5 C79.1,104.5 76.7,102.8 75.8,100.3 L68.8,81.5 L59.2,81.5 L52.2,100.3 C51.3,102.8 48.9,104.5 46.2,104.5 L29.8,104.5 C25.7,104.5 22.9,100.3 24.5,96.5 L54.5,23.5 Z M64,41.5 L50.5,76.5 L77.5,76.5 Z" />
+        <!-- Inner document silhouette -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M57,56 H67 L72,61 V75 C72,76.1 71.1,77 70,77 H57 C55.9,77 55,76.1 55,75 V58 C55,56.9 55.9,56 57,56 Z" />
+        <!-- Ascending foreground orbital swoosh -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M17,92 C40,90 88,73 102,45 C106,37 104.5,31 99,28.5 C108,30 112.5,38 107.5,48.5 C95,75.5 48,94.5 17,96 Z" />
+        <!-- 4-point star flare -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M104,16 L106.4,23.6 L114,26 L106.4,28.4 L104,36 L101.6,28.4 L94,26 L101.6,23.6 Z" />
+    </group>
+</vector>
