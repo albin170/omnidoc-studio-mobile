@@ -140,6 +140,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       onOpen: () => (onNavigateTab ? onNavigateTab('workspace') : onOpenSubView('ai_assistant')),
     },
     {
+      key: 'plans',
+      title: 'Subscription Plans & Quotas',
+      subtitle: 'Storage usage, processing limits & published organization plans',
+      icon: <CreditCard className="w-5 h-5 text-emerald-400" />,
+      onOpen: () => onOpenSubView('plans'),
+    },
+    {
+      key: 'templates_hub',
+      title: 'Templates Gallery',
+      subtitle: 'Starter & cloud templates for Word, Slides & Sheets',
+      icon: <Sparkles className="w-5 h-5 text-amber-400" />,
+      onOpen: () => onOpenSubView('templates_hub'),
+    },
+    {
       key: 'ai_assistant',
       title: 'OmniCore AI Assistant',
       subtitle: 'Document RAG Q&A & autonomous workflow agents',
@@ -184,7 +198,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       {/* Subscription Card */}
       {(subscription || entitlements) && (
-        <div className="glass-card rounded-2xl p-4 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onOpenSubView('plans')}
+          className="w-full glass-card rounded-2xl p-4 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition-transform"
+        >
           <div className="flex items-center gap-3 min-w-0">
             <CreditCard className="w-5 h-5 text-sky-400 shrink-0" />
             <div className="min-w-0">
@@ -200,7 +218,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <span className="text-xs font-semibold uppercase px-2.5 py-1 rounded-full glass-pill-active shrink-0">
             {subscription?.plan_slug || entitlements?.plan_slug || user?.planTier}
           </span>
-        </div>
+        </button>
       )}
 
       {/* Account Hub Navigation Links */}

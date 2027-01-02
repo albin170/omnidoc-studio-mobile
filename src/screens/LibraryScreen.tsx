@@ -12,6 +12,7 @@ import {
   FileText,
   FolderKanban,
   FolderOpen,
+  History,
   Image as ImageIcon,
   LayoutGrid,
   List,
@@ -36,7 +37,7 @@ import { imagesToPdf } from '../engines/pdfService';
 import { apiClient } from '../services/apiClient';
 import { captureDocumentPhoto, hapticTap, saveFileToDevice, shareDocumentFile } from '../services/nativeBridge';
 import { offlineStore } from '../services/offlineStore';
-import { BackendDocument, CloudProjectDetail, CloudProjectSummary } from '../types';
+import { BackendDocument, CloudProjectDetail, CloudProjectSummary, ProjectVersionItem } from '../types';
 
 export interface LibraryScreenProps {
   onOpenInPdfStudio: (file: File) => void;
@@ -244,6 +245,9 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [deleteDocTarget, setDeleteDocTarget] = useState<BackendDocument | null>(null);
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<CloudProjectSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [versionModalProject, setVersionModalProject] = useState<CloudProjectSummary | null>(null);
+  const [projectVersions, setProjectVersions] = useState<ProjectVersionItem[]>([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const downloadAbortRef = useRef<AbortController | null>(null);
@@ -1100,6 +1104,26 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          onClick={async () => {
+                            setVersionModalProject(proj);
+                            setProjectVersions([]);
+                            setLoadingVersions(true);
+                            try {
+                              const rows = await apiClient.listProjectVersions(proj.id);
+                              setProjectVersions(rows as ProjectVersionItem[]);
+                            } catch (err: any) {
+                              onToast('error', err?.message || 'Could not load project versions');
+                            } finally {
+                              setLoadingVersions(false);
+                            }
+                          }}
+                          aria-label={`Version history for ${proj.title}`}
+                          className="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-sky-300 flex items-center justify-center"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             setRenamingProjectId(proj.id);
                             setRenameDraft(proj.title);
@@ -1438,6 +1462,72 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         onConfirm={handleConfirmDeleteProject}
         onCancel={() => !deleting && setDeleteProjectTarget(null)}
       />
+
+      {versionModalProject && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Project version history"
+        >
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-100 truncate">
+                  Version History — {versionModalProject.title}
+                </h3>
+                <p className="text-[11px] text-slate-400">Current: v{versionModalProject.version}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVersionModalProject(null)}
+                aria-label="Close version history"
+                className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {loadingVersions ? (
+              <p className="text-xs text-slate-400 py-4 text-center">Loading version history…</p>
+            ) : projectVersions.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center">No prior versions recorded yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {projectVersions.map((v) => (
+                  <div
+                    key={v.id}
+                    className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-100">v{v.version}</p>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {v.change_summary || new Date(v.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await apiClient.restoreProjectVersion(versionModalProject.id, v.id);
+                          onToast('success', `Restored v${v.version}.`);
+                          setVersionModalProject(null);
+                          await refresh();
+                        } catch (err: any) {
+                          onToast('error', err?.message || 'Restore failed');
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-sky-600/25 border border-sky-500/40 text-sky-200 text-[11px] font-semibold shrink-0"
+                    >
+                      Restore
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirmBatchDeleteOpen}

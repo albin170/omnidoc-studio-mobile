@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { MobileLayout } from './components/MobileLayout';
 import { OmniDocLogo } from './components/OmniDocLogo';
 import { UpdateDownloadState, UpdateModal } from './components/UpdateModal';
@@ -8,20 +9,26 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { imagesToPdf } from './engines/pdfService';
 import { AdminScreen } from './screens/AdminScreen';
 import { AiAssistantScreen } from './screens/AiAssistantScreen';
+import { AiPdfStudioScreen } from './screens/AiPdfStudioScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { ConversionStudioScreen } from './screens/ConversionStudioScreen';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
+import { IntelligenceHubScreen } from './screens/IntelligenceHubScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { OcrImageStudioScreen } from './screens/OcrImageStudioScreen';
+import { OmniToolsScreen } from './screens/OmniToolsScreen';
 import { PdfStudioScreen } from './screens/PdfStudioScreen';
+import { PlansScreen } from './screens/PlansScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SheetsStudioScreen } from './screens/SheetsStudioScreen';
 import { SlidesStudioScreen } from './screens/SlidesStudioScreen';
 import { StudiosHubScreen } from './screens/StudiosHubScreen';
+import { TemplatesHubScreen } from './screens/TemplatesHubScreen';
 import { WordStudioScreen } from './screens/WordStudioScreen';
+import { WorkflowStudioScreen } from './screens/WorkflowStudioScreen';
 import { WorkspacesScreen } from './screens/WorkspacesScreen';
 import { apiClient } from './services/apiClient';
 import {
@@ -36,7 +43,7 @@ import {
   reportUpdateEvent,
 } from './services/appUpdateService';
 import { captureDocumentPhoto, isNativePlatform, registerAppLifecycle } from './services/nativeBridge';
-import { CloudProjectDetail, MobileSubView, MobileTab } from './types';
+import { CloudProjectDetail, MobileSubView, MobileTab, StarterTemplateItem, UserUiConfig } from './types';
 
 const TAB_TITLES: Record<MobileTab, string> = {
   dashboard: 'AURON',
@@ -53,11 +60,28 @@ const SUBVIEW_TITLES: Record<Exclude<MobileSubView, 'none'>, string> = {
   slides_studio: 'PowerPoint Slides',
   sheets_studio: 'Excel Sheets',
   ocr_studio: 'OCR & Image Studio',
+  templates_hub: 'Templates Gallery',
+  ai_pdf_studio: 'AI PDF Studio',
+  omni_tools: 'AURON Utility Tools',
+  intelligence_hub: 'Intelligence & Labs',
+  workflow_studio: 'Workflow Pipelines',
+  plans: 'Plans & Quotas',
   history: 'Document History',
-  notifications: 'Notifications',
+  notifications: 'Notifications & Inbox',
   settings: 'Account Settings',
   admin: 'Admin Console',
   ai_assistant: 'AURON Intelligence',
+};
+
+const SUBVIEW_FEATURE_MAP: Partial<Record<MobileSubView, string>> = {
+  pdf_studio: 'pdf_tools',
+  conversion_studio: 'conversion_hub',
+  word_studio: 'docx_studio',
+  slides_studio: 'slide_studio',
+  sheets_studio: 'sheet_studio',
+  ocr_studio: 'ocr_engine',
+  workflow_studio: 'workflows',
+  ai_assistant: 'autonomous_agent',
 };
 
 const ACTIVE_STUDIO_VIEWS = new Set<MobileSubView>([
@@ -67,14 +91,24 @@ const ACTIVE_STUDIO_VIEWS = new Set<MobileSubView>([
   'slides_studio',
   'sheets_studio',
   'ocr_studio',
+  'ai_pdf_studio',
 ]);
 
 const MobileShell: React.FC = () => {
-  const { user, isAdmin, isBooting, isAuthenticated, isOnline, logout, pendingDeepLink, clearPendingDeepLink } =
+  const { user, entitlements, isAdmin, isBooting, isAuthenticated, isOnline, logout, pendingDeepLink, clearPendingDeepLink } =
     useAuth();
   const [activeTab, setActiveTab] = useState<MobileTab>('dashboard');
   const [subView, setSubView] = useState<MobileSubView>('none');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [uiConfig, setUiConfig] = useState<UserUiConfig | null>(null);
+  const [dismissedNotice, setDismissedNotice] = useState<string>(() => {
+    try {
+      return localStorage.getItem('omnidoc_dismissed_notice_v1') || '';
+    } catch {
+      return '';
+    }
+  });
   const [unreadCount, setUnreadCount] = useState(0);
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
   const [updateInfo, setUpdateInfo] = useState<DirectUpdateInfo | null>(null);
@@ -433,7 +467,22 @@ const MobileShell: React.FC = () => {
       .listNotifications({ status: 'unread', limit: 1 })
       .then((res) => setUnreadCount(res.unread_count || 0))
       .catch(() => { });
+    apiClient
+      .getUiConfig()
+      .then((cfg) => setUiConfig(cfg))
+      .catch(() => { });
   }, [isAuthenticated, isOnline]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Handle verified HTTPS App Links and omnidoc:// deep links
   useEffect(() => {
@@ -542,6 +591,31 @@ const MobileShell: React.FC = () => {
       case 'ai_assistant':
         setSubView('ai_assistant');
         break;
+      case 'templates':
+      case 'templates_hub':
+        setSubView('templates_hub');
+        break;
+      case 'ai-pdf':
+      case 'ai_pdf':
+      case 'ai_pdf_studio':
+        setSubView('ai_pdf_studio');
+        break;
+      case 'omni_tools':
+        setSubView('omni_tools');
+        break;
+      case 'intelligence':
+      case 'intelligence_hub':
+        setSubView('intelligence_hub');
+        break;
+      case 'workflow':
+      case 'workflows':
+      case 'workflow_studio':
+        setSubView('workflow_studio');
+        break;
+      case 'plans':
+      case 'pricing':
+        setSubView('plans');
+        break;
       default:
         setSubView('none');
         setActiveTab('dashboard');
@@ -583,7 +657,65 @@ const MobileShell: React.FC = () => {
 
   const title = subView !== 'none' ? SUBVIEW_TITLES[subView] : TAB_TITLES[activeTab];
 
+  const handleSelectTemplate = (tpl: StarterTemplateItem) => {
+    const now = new Date().toISOString();
+    const baseProj: CloudProjectDetail = {
+      id: '',
+      org_id: user?.orgId || '',
+      owner_user_id: user?.userId || '',
+      title: tpl.payload.title || tpl.title,
+      project_type: tpl.targetWorkspace,
+      version: 1,
+      size_bytes: 0,
+      content_hash_sha256: '',
+      tags: ['template'],
+      is_deleted: false,
+      created_at: now,
+      updated_at: now,
+      data: tpl.payload,
+    };
+    if (tpl.targetWorkspace === 'docx') {
+      setWordFile(null);
+      setWordProject(baseProj);
+      setSubView('word_studio');
+    } else if (tpl.targetWorkspace === 'slides') {
+      setSlidesFile(null);
+      setSlidesProject(baseProj);
+      setSubView('slides_studio');
+    } else {
+      setSheetFile(null);
+      setSheetProject(baseProj);
+      setSubView('sheets_studio');
+    }
+  };
+
   const renderContent = () => {
+    const reqFeature = SUBVIEW_FEATURE_MAP[subView];
+    const disabledByConfig =
+      uiConfig?.disabled_modules?.includes(subView) ||
+      (reqFeature && uiConfig?.disabled_modules?.includes(reqFeature));
+    const disabledByEntitlement = Boolean(
+      reqFeature && !isAdmin && entitlements?.disabled_features?.includes(reqFeature)
+    );
+    if (subView !== 'none' && (disabledByConfig || disabledByEntitlement)) {
+      return (
+        <div className="glass-card rounded-2xl p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-amber-300">Module Restricted</p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {SUBVIEW_TITLES[subView]} is currently disabled by organization policy or not included in your plan (
+            {(user?.planTier || 'free').toUpperCase()}).
+          </p>
+          <button
+            type="button"
+            onClick={() => setSubView('none')}
+            className="h-10 px-4 rounded-xl glass-btn-primary text-xs font-semibold"
+          >
+            Return to Dashboard
+          </button>
+        </div>
+      );
+    }
+
     if (subView === 'pdf_studio') {
       return <PdfStudioScreen initialFile={pdfFile} onToast={showToast} />;
     }
@@ -602,6 +734,29 @@ const MobileShell: React.FC = () => {
     if (subView === 'ocr_studio') {
       return <OcrImageStudioScreen onToast={showToast} />;
     }
+    if (subView === 'templates_hub') {
+      return <TemplatesHubScreen onSelectTemplate={handleSelectTemplate} onToast={showToast} />;
+    }
+    if (subView === 'ai_pdf_studio') {
+      return <AiPdfStudioScreen onToast={showToast} />;
+    }
+    if (subView === 'omni_tools') {
+      return <OmniToolsScreen onToast={showToast} />;
+    }
+    if (subView === 'intelligence_hub') {
+      return <IntelligenceHubScreen onOpenSubView={(v) => setSubView(v)} onToast={showToast} />;
+    }
+    if (subView === 'workflow_studio') {
+      return <WorkflowStudioScreen onToast={showToast} />;
+    }
+    if (subView === 'plans') {
+      return (
+        <PlansScreen
+          userPlanModuleEnabled={Boolean(uiConfig?.user_plan_module_enabled)}
+          onToast={showToast}
+        />
+      );
+    }
     if (subView === 'history') return <HistoryScreen onToast={showToast} />;
     if (subView === 'notifications') return <NotificationsScreen onUnreadChange={setUnreadCount} onToast={showToast} />;
     if (subView === 'settings') {
@@ -615,7 +770,9 @@ const MobileShell: React.FC = () => {
       );
     }
     if (subView === 'admin') return <AdminScreen onToast={showToast} />;
-    if (subView === 'ai_assistant') return <AiAssistantScreen onToast={showToast} />;
+    if (subView === 'ai_assistant') {
+      return <AiAssistantScreen onOpenSubView={(v) => setSubView(v)} onToast={showToast} />;
+    }
 
     switch (activeTab) {
       case 'dashboard':
@@ -722,6 +879,31 @@ const MobileShell: React.FC = () => {
         unreadNotifications={unreadCount}
         toast={toast}
         updateBanner={visibleUpdateBanner}
+        announcementBanner={
+          uiConfig?.announcement_banner &&
+          uiConfig.announcement_banner.trim() &&
+          dismissedNotice !== uiConfig.announcement_banner.trim()
+            ? uiConfig.announcement_banner.trim()
+            : null
+        }
+        onDismissAnnouncement={() => {
+          const val = uiConfig?.announcement_banner?.trim();
+          if (val) {
+            setDismissedNotice(val);
+            try {
+              localStorage.setItem('omnidoc_dismissed_notice_v1', val);
+            } catch {
+              // ignore
+            }
+          }
+        }}
+        maintenanceBanner={
+          uiConfig?.maintenance_mode && !isAdmin
+            ? uiConfig.maintenance_message?.trim() ||
+              'Scheduled maintenance in progress. Local tools remain operational.'
+            : null
+        }
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onApplyUpdate={() => {
           if (visibleUpdateBanner) {
             void handleApplyDirectUpdate(visibleUpdateBanner);
@@ -756,6 +938,17 @@ const MobileShell: React.FC = () => {
       >
         {renderContent()}
       </MobileLayout>
+
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        isAdmin={isAdmin}
+        onClose={() => setCommandPaletteOpen(false)}
+        onNavigateTab={(t) => {
+          setSubView('none');
+          setActiveTab(t);
+        }}
+        onOpenSubView={(v) => setSubView(v)}
+      />
 
       <UpdateModal
         open={updateModalOpen}

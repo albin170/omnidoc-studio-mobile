@@ -1916,6 +1916,264 @@ export class OmniDocMobileApiClient {
     const res = await this.requestJson(`/mobile-releases/admin/events?limit=${limit}`, {}, { signal });
     return assertArray(res, 'listAdminMobileReleaseEvents');
   }
+
+  // --- Published Plans ---
+  public async getPublishedPlans(signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson('/plans', {}, { skipAuth: !this.token, signal });
+    return assertArray(res, 'getPublishedPlans');
+  }
+
+  // --- Cloud Project Versions & Restore ---
+  public async listProjectVersions(projectId: string, signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson(
+      `/projects/${encodeURIComponent(projectId)}/versions`,
+      {},
+      { signal }
+    );
+    return assertArray(res, 'listProjectVersions');
+  }
+
+  public async restoreProjectVersion(
+    projectId: string,
+    versionId: string,
+    signal?: AbortSignal
+  ): Promise<CloudProjectDetail> {
+    const res = await this.requestJson(
+      `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: 'POST' },
+      { signal }
+    );
+    return assertRecord(res, 'restoreProjectVersion') as unknown as CloudProjectDetail;
+  }
+
+  public async restoreProject(projectId: string, signal?: AbortSignal): Promise<CloudProjectSummary> {
+    const res = await this.requestJson(
+      `/projects/${encodeURIComponent(projectId)}/restore`,
+      { method: 'POST' },
+      { signal }
+    );
+    return assertRecord(res, 'restoreProject') as unknown as CloudProjectSummary;
+  }
+
+  // --- Direct Messages & Support Thread ---
+  public async markMessageRead(messageId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(
+      `/messages/${encodeURIComponent(messageId)}/read`,
+      { method: 'PATCH' },
+      { signal }
+    );
+  }
+
+  public async archiveMessage(messageId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(
+      `/messages/${encodeURIComponent(messageId)}/archive`,
+      { method: 'PATCH' },
+      { signal }
+    );
+  }
+
+  public async replyToMessage(messageId: string, body: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(
+      `/messages/${encodeURIComponent(messageId)}/reply`,
+      { method: 'POST', body: JSON.stringify({ body }) },
+      { signal }
+    );
+  }
+
+  public async getSupportThread(signal?: AbortSignal): Promise<any> {
+    return this.requestJson('/messages/support/thread', {}, { signal });
+  }
+
+  public async sendDirectMessage(
+    payload: { recipient_id: string; subject: string; body: string },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      '/messages/send',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { signal }
+    );
+  }
+
+  public async getAdminMessageHistory(
+    params: { search?: string; limit?: number } = {},
+    signal?: AbortSignal
+  ): Promise<{ items: any[]; total: number }> {
+    const q = new URLSearchParams();
+    if (params.search) q.set('search', params.search);
+    if (params.limit) q.set('limit', String(params.limit));
+    const suffix = q.toString() ? `?${q.toString()}` : '';
+    const res = await this.requestJson(`/messages/admin/history${suffix}`, {}, { signal });
+    const rec = assertRecord(res, 'getAdminMessageHistory');
+    return {
+      items: Array.isArray(rec.items) ? rec.items : [],
+      total: typeof rec.total === 'number' ? rec.total : 0,
+    };
+  }
+
+  // --- Admin User Creation, Features & Announcements ---
+  public async createAdminUser(
+    payload: { email: string; password: string; full_name: string; role?: string; plan_tier?: string },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      '/admin/users',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { signal }
+    );
+  }
+
+  public async getAdminFeatures(signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson('/admin/features', {}, { signal });
+    return assertArray(res, 'getAdminFeatures');
+  }
+
+  public async getAdminAnnouncements(
+    params: { include_archived?: boolean; limit?: number } = {},
+    signal?: AbortSignal
+  ): Promise<{ items: any[]; total: number }> {
+    const q = new URLSearchParams();
+    if (params.include_archived !== undefined) q.set('include_archived', String(params.include_archived));
+    if (params.limit) q.set('limit', String(params.limit));
+    const suffix = q.toString() ? `?${q.toString()}` : '';
+    const res = await this.requestJson(`/announcements/admin${suffix}`, {}, { signal });
+    const rec = assertRecord(res, 'getAdminAnnouncements');
+    return {
+      items: Array.isArray(rec.items) ? rec.items : [],
+      total: typeof rec.total === 'number' ? rec.total : 0,
+    };
+  }
+
+  public async createAnnouncement(
+    payload: { title: string; body: string; severity?: string; audience?: string },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      '/announcements',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { signal }
+    );
+  }
+
+  public async archiveAnnouncement(id: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(
+      `/announcements/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { signal }
+    );
+  }
+
+  // --- Workspace Parity ---
+  public async updateWorkspace(
+    workspaceId: string,
+    payload: { name?: string; description?: string },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      `/workspaces/${encodeURIComponent(workspaceId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      { signal }
+    );
+  }
+
+  public async listWorkspaceInvitations(workspaceId: string, signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson(
+      `/workspaces/${encodeURIComponent(workspaceId)}/invitations`,
+      {},
+      { signal }
+    );
+    return assertArray(res, 'listWorkspaceInvitations');
+  }
+
+  public async revokeWorkspaceInvitation(invitationId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(
+      `/workspaces/invitations/${encodeURIComponent(invitationId)}/revoke`,
+      { method: 'POST' },
+      { signal }
+    );
+  }
+
+  public async resendWorkspaceInvitation(invitationId: string, signal?: AbortSignal): Promise<any> {
+    return this.requestJson(
+      `/workspaces/invitations/${encodeURIComponent(invitationId)}/resend`,
+      { method: 'POST' },
+      { signal }
+    );
+  }
+
+  public async editWorkspaceMessage(
+    workspaceId: string,
+    messageId: string,
+    body: string,
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      `/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
+      { method: 'PATCH', body: JSON.stringify({ body }) },
+      { signal }
+    );
+  }
+
+  public async deleteWorkspaceMessage(
+    workspaceId: string,
+    messageId: string,
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      `/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
+      { method: 'DELETE' },
+      { signal }
+    );
+  }
+
+  // --- Multi-Agent & Cloud Workflows ---
+  public async getAgentProviders(signal?: AbortSignal): Promise<{ provider_configured: boolean; providers: any[] }> {
+    const res = await this.requestJson('/agents/providers', {}, { signal });
+    const rec = assertRecord(res, 'getAgentProviders');
+    return {
+      provider_configured: Boolean(rec.provider_configured),
+      providers: Array.isArray(rec.providers) ? rec.providers : [],
+    };
+  }
+
+  public async getAgentHistory(signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson('/agents/history', {}, { signal });
+    return assertArray(res, 'getAgentHistory');
+  }
+
+  public async executeMultiAgentTask(
+    payload: {
+      prompt: string;
+      mode: 'single' | 'multi' | 'autonomous';
+      target_agent_id?: string | null;
+      conversation_id?: string | null;
+      document_ids?: string[];
+      allow_sensitive_actions?: boolean;
+    },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      '/agents/execute',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { signal, timeoutMs: 90000 }
+    );
+  }
+
+  public async listWorkflows(signal?: AbortSignal): Promise<any[]> {
+    const res = await this.requestJson('/workflows', {}, { signal });
+    return assertArray(res, 'listWorkflows');
+  }
+
+  public async saveWorkflow(
+    payload: { name: string; description?: string; steps?: any[]; nodes?: any[]; edges?: any[] },
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.requestJson(
+      '/workflows',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { signal }
+    );
+  }
 }
 
 export const apiClient = new OmniDocMobileApiClient();

@@ -1,5 +1,23 @@
 # Changelog — OmniDoc Studio Mobile
 
+## [2.6.0] — Complete Web-to-Mobile Feature Parity (`versionCode: 12`)
+
+- **New Parity Modules (All 4 Layouts + Dark/Light):**
+  - **AI PDF Studio (`AiPdfStudioScreen.tsx` + `aiPdfService.ts`):** Generate multi-chapter AI PDFs, import PDFs, chat-edit with checkbox diff review, spelling/grammar correction scan, expand/regenerate chapters, insert architecture/flowchart diagrams, grounded Q&A with page citations, version restore, and PDF/DOCX/PPTX export via `/api/v1/ai-pdf/*`.
+  - **Templates Gallery (`TemplatesHubScreen.tsx` + `templatesData.ts`):** Starter + cloud templates (`/api/v1/templates`) for Word, Slides, and Sheets with instant search and category filters.
+  - **AURON Utility Tools (`OmniToolsScreen.tsx`):** All 8 offline client-side utilities — Word/Char counter, PDF page counter, JSON formatter/validator, CSV viewer, line diff compare, SHA-256/SHA-1 file hash, filename casing converter, and local heuristic text assist.
+  - **Intelligence & Labs (`IntelligenceHubScreen.tsx`):** Real document health check, quality score & grade, duplicate project finder with delete, smart search, and spreadsheet formula library.
+  - **Workflow Pipelines (`WorkflowStudioScreen.tsx`):** 3 real multi-stage pipelines (Audit & Conversion, Compliance & Hash, Quick PDF Archive) with live stage execution, output export, JSON transformation receipt, and cloud workflow save/list (`/api/v1/workflows`).
+  - **Plans & Quotas (`PlansScreen.tsx`):** Usage metrics + admin policy gate + live published plans (`/api/v1/plans`) with Monthly/Annual billing switcher.
+  - **Global Command Palette (`CommandPaletteModal.tsx`):** Header search icon across all 4 layouts + `Ctrl+K` / `Cmd+K` jump-to launcher.
+- **Upgraded Existing Modules:**
+  - **Global UI Config & Policy Enforcement (`App.tsx`, `MobileLayout.tsx`):** Dismissible global admin announcement banner, maintenance mode banner, and backend `disabled_modules` / entitlement guards.
+  - **AI Assistant (`AiAssistantScreen.tsx`):** Added Multi/Autonomous modes, Agent Roster & Providers tab (`/agents`, `/agents/providers`), and Run History tab (`/agents/history`).
+  - **Library (`LibraryScreen.tsx`):** Added Cloud Project Version History modal with one-tap Restore (`/projects/{id}/versions`).
+  - **Notifications (`NotificationsScreen.tsx`):** Added Direct Inbox tab (mark read, reply, archive) and Support Thread history tab.
+  - **Workspaces (`WorkspacesScreen.tsx`):** Added inline Workspace Rename, outgoing Pending Invitations (resend/revoke), and edit/delete controls for your own chat messages.
+  - **Admin Console (`AdminScreen.tsx`):** Expanded to 4 tabs — Telemetry & Users (with Create User + dynamic feature toggles from `/admin/features`), Announcements (create/archive), Messages (send direct message + sent history), and Mobile Releases.
+
 ## [2.5.2] — Complete Android/Web Shortcut Icons, Monochrome Themed Icon & APK Updater Precedence (`versionCode: 11`)
 
 - **High-DPI Splash Screens & Android 12+ SplashScreen Theme:** Added missing `xxhdpi`/`xxxhdpi` portrait & landscape AURON splash screens in `scripts/generate-auron-icons.py` and configured `windowSplashScreenBackground`, `windowSplashScreenAnimatedIcon`, and `postSplashScreenTheme` in `styles.xml`.

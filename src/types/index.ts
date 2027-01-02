@@ -25,6 +25,12 @@ export type MobileSubView =
   | 'slides_studio'
   | 'sheets_studio'
   | 'ocr_studio'
+  | 'templates_hub'
+  | 'ai_pdf_studio'
+  | 'omni_tools'
+  | 'intelligence_hub'
+  | 'workflow_studio'
+  | 'plans'
   | 'history'
   | 'notifications'
   | 'settings'
@@ -434,4 +440,122 @@ export interface WorkspaceChatMessageItem {
   attachment_id?: string | null;
   attachment_name?: string | null;
   created_at: string;
+}
+
+export interface StarterTemplateItem {
+  id: string;
+  title: string;
+  category: 'Documents' | 'Presentations' | 'Spreadsheets' | string;
+  description: string;
+  targetWorkspace: 'docx' | 'slides' | 'sheets';
+  badge: string;
+  previewGradient: string;
+  source?: 'starter' | 'cloud';
+  payload: {
+    title?: string;
+    content?: string;
+    slides?: SlideItem[];
+    data?: any[][];
+  };
+}
+
+export interface ProjectVersionItem {
+  id: string;
+  project_id: string;
+  version: number;
+  title?: string;
+  size_bytes?: number;
+  content_hash_sha256?: string;
+  created_at: string;
+  change_summary?: string | null;
+}
+
+export interface DirectMessageItem {
+  id: string;
+  sender_user_id?: string | null;
+  sender_name?: string | null;
+  sender_email?: string | null;
+  recipient_user_id?: string | null;
+  recipient_email?: string | null;
+  subject: string;
+  body: string;
+  is_read?: boolean;
+  is_archived?: boolean;
+  parent_message_id?: string | null;
+  thread_id?: string | null;
+  created_at: string;
+}
+
+export interface DirectMessageListResponse {
+  items: DirectMessageItem[];
+  total: number;
+  unread_count?: number;
+  page?: number;
+  limit?: number;
+}
+
+export interface AdminAnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  severity?: string;
+  audience?: string;
+  is_archived?: boolean;
+  created_at: string;
+}
+
+export interface AdminFeatureFlagItem {
+  key: string;
+  name?: string;
+  description?: string;
+  category?: string;
+}
+
+export interface PublishedPlanItem {
+  id?: string;
+  slug: string;
+  name: string;
+  description?: string;
+  monthly_price_cents: number;
+  annual_price_cents: number;
+  storage_quota_bytes: number;
+  monthly_processing_quota: number;
+  ocr_quota: number;
+  ai_processing_quota: number;
+  support_level?: string;
+  features?: string[];
+}
+
+export interface AgentInfoItem {
+  id: string;
+  name: string;
+  role?: string;
+  description?: string;
+  enabled?: boolean;
+  capabilities?: string[];
+}
+
+export interface AgentProviderInfo {
+  id: string;
+  name?: string;
+  configured?: boolean;
+  models?: string[];
+}
+
+export interface AgentHistoryItem {
+  id?: string;
+  run_id?: string;
+  prompt?: string;
+  mode?: string;
+  status?: string;
+  summary?: string;
+  created_at?: string;
+}
+
+export interface CloudWorkflowItem {
+  id?: string;
+  name: string;
+  description?: string;
+  steps?: any[];
+  created_at?: string;
 }

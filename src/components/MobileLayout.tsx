@@ -3,9 +3,11 @@ import {
   Bell,
   ChevronLeft,
   Clock,
+  CreditCard,
   FileSpreadsheet,
   FileText,
   FolderOpen,
+  GitBranch,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -18,6 +20,7 @@ import {
   Presentation,
   Repeat,
   ScanText,
+  Search,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -26,6 +29,7 @@ import {
   Users,
   Wifi,
   WifiOff,
+  Wrench,
   X,
 } from 'lucide-react';
 import { SoulframeMark } from './AuronBrand';
@@ -52,6 +56,10 @@ export interface MobileLayoutProps {
   unreadNotifications: number;
   toast: { type: 'info' | 'success' | 'error'; message: string } | null;
   updateBanner?: DirectUpdateInfo | null;
+  announcementBanner?: string | null;
+  onDismissAnnouncement?: () => void;
+  maintenanceBanner?: string | null;
+  onOpenCommandPalette?: () => void;
   onApplyUpdate?: () => void;
   onDismissUpdate?: () => void;
   drawerOpen?: boolean;
@@ -92,11 +100,16 @@ const STUDIO_SHORTCUTS: Array<{
   accent: string;
 }> = [
   { id: 'pdf_studio', label: 'PDF Studio', shortLabel: 'PDF', icon: FileText, accent: 'text-rose-400' },
+  { id: 'ai_pdf_studio', label: 'AI PDF Studio', shortLabel: 'AI PDF', icon: Sparkles, accent: 'text-sky-300' },
   { id: 'word_studio', label: 'Word Studio', shortLabel: 'Word', icon: PenTool, accent: 'text-sky-400' },
   { id: 'slides_studio', label: 'Slides Studio', shortLabel: 'Slides', icon: Presentation, accent: 'text-amber-400' },
   { id: 'sheets_studio', label: 'Sheets Studio', shortLabel: 'Sheets', icon: FileSpreadsheet, accent: 'text-emerald-400' },
   { id: 'conversion_studio', label: 'Conversion Studio', shortLabel: 'Convert', icon: Repeat, accent: 'text-sky-300' },
   { id: 'ocr_studio', label: 'OCR & Image Studio', shortLabel: 'OCR', icon: ScanText, accent: 'text-cyan-300' },
+  { id: 'templates_hub', label: 'Templates Gallery', shortLabel: 'Templates', icon: Layers, accent: 'text-indigo-300' },
+  { id: 'omni_tools', label: 'Utility Tools', shortLabel: 'Tools', icon: Wrench, accent: 'text-cyan-300' },
+  { id: 'intelligence_hub', label: 'Intelligence & Labs', shortLabel: 'Labs', icon: Sparkles, accent: 'text-emerald-300' },
+  { id: 'workflow_studio', label: 'Workflow Pipelines', shortLabel: 'Workflows', icon: GitBranch, accent: 'text-amber-300' },
   { id: 'ai_assistant', label: 'AI Assistant', shortLabel: 'AI', icon: Sparkles, accent: 'text-blue-400' },
 ];
 
@@ -105,6 +118,7 @@ const ACCOUNT_SHORTCUTS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
+  { id: 'plans', label: 'Plans & Quotas', icon: CreditCard },
   { id: 'history', label: 'Document History', icon: Clock },
   { id: 'notifications', label: 'Notifications Center', icon: Bell },
   { id: 'settings', label: 'Settings & Layout', icon: Settings },
@@ -120,6 +134,10 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   unreadNotifications,
   toast,
   updateBanner,
+  announcementBanner,
+  onDismissAnnouncement,
+  maintenanceBanner,
+  onOpenCommandPalette,
   onApplyUpdate,
   onDismissUpdate,
   drawerOpen,
@@ -181,6 +199,42 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
 
   const statusBanners = (
     <>
+      {/* Global Admin Announcement Banner */}
+      {announcementBanner && announcementBanner.trim() && (
+        <div
+          role="region"
+          aria-label="Global announcement"
+          className="mx-3 mt-2 px-3.5 py-2.5 rounded-xl bg-sky-950/80 border border-sky-400/35 flex items-center justify-between gap-2 shrink-0"
+        >
+          <p className="text-[11px] font-medium text-sky-100 leading-snug flex-1">
+            <span className="font-bold uppercase text-sky-300 mr-1.5">Notice:</span>
+            {announcementBanner}
+          </p>
+          {onDismissAnnouncement && (
+            <button
+              type="button"
+              onClick={onDismissAnnouncement}
+              aria-label="Dismiss announcement"
+              className="min-w-[32px] min-h-[32px] rounded-lg flex items-center justify-center text-sky-300"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Maintenance Notice Banner */}
+      {maintenanceBanner && maintenanceBanner.trim() && (
+        <div
+          role="status"
+          aria-label="Maintenance notice"
+          className="mx-3 mt-2 px-3.5 py-2.5 rounded-xl bg-amber-950/80 border border-amber-400/40 text-[11px] font-medium text-amber-100 shrink-0"
+        >
+          <span className="font-bold uppercase text-amber-300 mr-1.5">Maintenance:</span>
+          {maintenanceBanner}
+        </div>
+      )}
+
       {/* Direct In-App Update Banner */}
       {updateBanner?.updateAvailable && (
         <div
@@ -264,6 +318,17 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
         {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
         {!compact && <span>{isOnline ? 'Online' : 'Offline'}</span>}
       </span>
+
+      {onOpenCommandPalette && (
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center glass-pill text-[var(--text-primary)] active:scale-95 transition-transform"
+          aria-label="Quick search"
+        >
+          <Search className="w-[17px] h-[17px]" />
+        </button>
+      )}
 
       <button
         type="button"

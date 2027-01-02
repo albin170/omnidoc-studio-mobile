@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   Download,
+  Edit3,
   FileText,
   FolderPlus,
   Mail,
@@ -44,6 +45,11 @@ export const WorkspacesScreen: React.FC<{
   const [busy, setBusy] = useState(false);
 
   const [newWsName, setNewWsName] = useState('');
+  const [renamingWs, setRenamingWs] = useState(false);
+  const [renameWsDraft, setRenameWsDraft] = useState('');
+  const [outgoingInvites, setOutgoingInvites] = useState<WorkspaceInvitationItem[]>([]);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgDraft, setEditingMsgDraft] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'admin' | 'editor' | 'commenter' | 'viewer'>('editor');
   const [shareDocId, setShareDocId] = useState('');
@@ -83,14 +89,18 @@ export const WorkspacesScreen: React.FC<{
     async (wsId: string) => {
       if (!isOnline) return;
       try {
-        const [mems, docs, msgs] = await Promise.all([
+        const [mems, docs, msgs, outInv] = await Promise.all([
           apiClient.listWorkspaceMembers(wsId),
           apiClient.listWorkspaceDocuments(wsId),
           apiClient.listWorkspaceMessages(wsId),
+          typeof apiClient.listWorkspaceInvitations === 'function'
+            ? apiClient.listWorkspaceInvitations(wsId).catch(() => [])
+            : Promise.resolve([]),
         ]);
         setMembers(mems);
         setSharedDocs(docs);
         setMessages(msgs);
+        setOutgoingInvites(outInv as WorkspaceInvitationItem[]);
         await apiClient.markWorkspaceMessagesRead(wsId).catch(() => {});
       } catch (err: any) {
         onToast('error', err?.message || 'Failed to load workspace details');
@@ -256,6 +266,71 @@ export const WorkspacesScreen: React.FC<{
 
       {activeWs && (
         <>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
+            {renamingWs ? (
+              <div className="flex items-center gap-1.5 flex-1">
+                <input
+                  type="text"
+                  value={renameWsDraft}
+                  onChange={(e) => setRenameWsDraft(e.target.value)}
+                  aria-label="Rename workspace"
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-slate-950 border border-indigo-500 text-xs text-slate-100"
+                />
+                <button
+                  type="button"
+                  disabled={busy || !renameWsDraft.trim()}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await apiClient.updateWorkspace(activeWs.id, { name: renameWsDraft.trim() });
+                      setRenamingWs(false);
+                      onToast('success', 'Workspace renamed.');
+                      await loadWorkspaces();
+                    } catch (err: any) {
+                      onToast('error', err?.message || 'Rename failed');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  aria-label="Save workspace name"
+                  className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRenamingWs(false)}
+                  aria-label="Cancel workspace rename"
+                  className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-100 truncate">{activeWs.name}</p>
+                  <p className="text-[10px] text-slate-400">
+                    Role: <span className="uppercase text-cyan-300">{activeWs.my_role}</span>
+                  </p>
+                </div>
+                {canManageMembers && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenameWsDraft(activeWs.name);
+                      setRenamingWs(true);
+                    }}
+                    aria-label="Edit workspace name"
+                    className="h-8 px-2.5 rounded-lg bg-slate-800 text-slate-200 text-[11px] flex items-center gap-1"
+                  >
+                    <Edit3 className="w-3 h-3" /> Rename
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
           <div className="grid grid-cols-3 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
             {[
               { id: 'docs', label: `Docs (${sharedDocs.length})` },
@@ -443,6 +518,56 @@ export const WorkspacesScreen: React.FC<{
                 </form>
               )}
 
+              {canManageMembers && outgoingInvites.length > 0 && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <p className="text-[11px] font-semibold text-amber-300">
+                    Pending Outgoing Invitations ({outgoingInvites.length})
+                  </p>
+                  {outgoingInvites.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex items-center justify-between gap-2 text-[11px] bg-slate-950 border border-slate-800 rounded-xl p-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-100 truncate">{inv.email}</p>
+                        <p className="text-slate-400 uppercase">{inv.role} · {inv.status}</p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiClient.resendWorkspaceInvitation(inv.id);
+                              onToast('success', `Resent invite to ${inv.email}.`);
+                            } catch (err: any) {
+                              onToast('error', err?.message || 'Resend failed');
+                            }
+                          }}
+                          className="px-2 py-1 rounded bg-slate-800 text-cyan-300"
+                        >
+                          Resend
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiClient.revokeWorkspaceInvitation(inv.id);
+                              onToast('info', 'Invitation revoked.');
+                              await loadActiveWorkspaceDetails(activeWs.id);
+                            } catch (err: any) {
+                              onToast('error', err?.message || 'Revoke failed');
+                            }
+                          }}
+                          className="px-2 py-1 rounded bg-rose-950/70 text-rose-300"
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {members.map((m) => (
                 <div
                   key={m.id}
@@ -491,15 +616,86 @@ export const WorkspacesScreen: React.FC<{
                     <p>No workspace discussion messages yet.</p>
                   </div>
                 ) : (
-                  messages.map((msg) => (
-                    <div key={msg.id} className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-0.5">
-                      <div className="flex justify-between text-[10px] text-slate-400">
-                        <span className="font-semibold text-indigo-300">{msg.sender_name}</span>
-                        <span>{new Date(msg.created_at).toLocaleTimeString()}</span>
+                  messages.map((msg) => {
+                    const isMine = msg.sender_user_id === user?.userId;
+                    const isEditing = editingMsgId === msg.id;
+                    return (
+                      <div key={msg.id} className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 gap-2">
+                          <span className="font-semibold text-indigo-300">{msg.sender_name}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span>{new Date(msg.created_at).toLocaleTimeString()}</span>
+                            {isMine && !isEditing && (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-label="Edit message"
+                                  onClick={() => {
+                                    setEditingMsgId(msg.id);
+                                    setEditingMsgDraft(msg.body);
+                                  }}
+                                  className="text-slate-400 hover:text-cyan-300"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Delete message"
+                                  onClick={async () => {
+                                    try {
+                                      await apiClient.deleteWorkspaceMessage(activeWs.id, msg.id);
+                                      onToast('info', 'Message deleted.');
+                                      await loadActiveWorkspaceDetails(activeWs.id);
+                                    } catch (err: any) {
+                                      onToast('error', err?.message || 'Delete failed');
+                                    }
+                                  }}
+                                  className="text-slate-400 hover:text-rose-400"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        {isEditing ? (
+                          <div className="flex gap-1.5 pt-0.5">
+                            <input
+                              type="text"
+                              value={editingMsgDraft}
+                              onChange={(e) => setEditingMsgDraft(e.target.value)}
+                              className="flex-1 h-8 px-2 rounded bg-slate-900 border border-indigo-500 text-xs text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!editingMsgDraft.trim()) return;
+                                try {
+                                  await apiClient.editWorkspaceMessage(activeWs.id, msg.id, editingMsgDraft.trim());
+                                  setEditingMsgId(null);
+                                  await loadActiveWorkspaceDetails(activeWs.id);
+                                } catch (err: any) {
+                                  onToast('error', err?.message || 'Edit failed');
+                                }
+                              }}
+                              className="px-2 h-8 rounded bg-indigo-600 text-white text-[11px]"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMsgId(null)}
+                              className="px-2 h-8 rounded bg-slate-800 text-slate-300 text-[11px]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-200 whitespace-pre-wrap">{msg.body}</p>
+                        )}
                       </div>
-                      <p className="text-xs text-slate-200 whitespace-pre-wrap">{msg.body}</p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 

@@ -56,6 +56,19 @@ const ALLOWED_DEEP_LINK_HOSTS = new Set([
   'admin',
   'ai',
   'ai_assistant',
+  'templates',
+  'templates_hub',
+  'ai-pdf',
+  'ai_pdf',
+  'ai_pdf_studio',
+  'omni_tools',
+  'intelligence',
+  'intelligence_hub',
+  'workflow',
+  'workflows',
+  'workflow_studio',
+  'plans',
+  'pricing',
 ]);
 
 const ALLOWED_HTTPS_APP_LINK_HOSTS = new Set([
